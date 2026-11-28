@@ -240,6 +240,15 @@ function formatCardDate(md) {
   return Number.isNaN(d.getTime()) ? md : d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
+// When the card reaches 500 full writes at last week's rate: a month and
+// year, or "not this decade" for the barely written ones.
+function formatWearLimit(days) {
+  if (days <= 0) return 'past 500x'
+  if (days > 3650) return '500x not this decade'
+  const d = new Date(Date.now() + days * 86400000)
+  return `500x around ${d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+}
+
 function NodeCard({ n }) {
   const state = nodeState(n)
   return (
@@ -293,13 +302,14 @@ function NodeCard({ n }) {
 
       {(n.sdCardMade || n.sdCardFullWrites != null || n.sdCardSyncWriteMs != null) && (
         <div
-          title="From a probe that writes the same small job to every card every 6 hours. Written: how many times the card's size has gone to its root filesystem; the card itself writes more."
+          title="From a probe that writes the same small job to every card every 6 hours. Written: how many times the card's size has gone to its root filesystem; the card itself writes more. 500x: when it gets there at last week's write rate, the level the wear alert fires at. Speed can't be forecast: the card that failed on 2026-11-26 went from 10 ms to 1360 ms in a day."
           style={{ fontSize: '12px', color: INK_MUTED, margin: '4px 0 0' }}
         >
           {[
             n.sdCardMade && `SD card from ${formatCardDate(n.sdCardMade)}`,
             n.sdCardFullWrites != null && `written ${n.sdCardFullWrites}x`,
             n.sdCardSyncWriteMs != null && `${n.sdCardSyncWriteMs} ms per synced write`,
+            n.sdCardWearLimitDays != null && formatWearLimit(n.sdCardWearLimitDays),
           ]
             .filter(Boolean)
             .join(' · ')}

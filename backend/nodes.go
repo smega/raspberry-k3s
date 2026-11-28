@@ -59,13 +59,16 @@ type nodeStats struct {
 	PodsRunning    *float64 `json:"podsRunning"`
 	// The SD card, from the sd-card-health probe ( monitoring/ ): when it
 	// was made ( "11/2017" ), how many times its size has been written to
-	// it, and one 4 KB write with fsync. The serial stays out.
-	SDCardMade        string   `json:"sdCardMade,omitempty"`
-	SDCardFullWrites  *float64 `json:"sdCardFullWrites"`
-	SDCardSyncWriteMs *float64 `json:"sdCardSyncWriteMs"`
-	TempHistory       []point  `json:"tempHistory"`
-	CPUHistory        []point  `json:"cpuHistory"`
-	MemHistory        []point  `json:"memHistory"`
+	// it, and one 4 KB write with fsync. The serial stays out. The
+	// forecast: days until 500 full writes at last week's write rate
+	// ( sd_card:days_until_wear_limit ).
+	SDCardMade          string   `json:"sdCardMade,omitempty"`
+	SDCardFullWrites    *float64 `json:"sdCardFullWrites"`
+	SDCardSyncWriteMs   *float64 `json:"sdCardSyncWriteMs"`
+	SDCardWearLimitDays *float64 `json:"sdCardWearLimitDays"`
+	TempHistory         []point  `json:"tempHistory"`
+	CPUHistory          []point  `json:"cpuHistory"`
+	MemHistory          []point  `json:"memHistory"`
 }
 
 // clusterInfo is the cluster-wide summary. Versions are cut to major.minor:
@@ -311,6 +314,7 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 	}
 	sdWrites := byNode(`max by (node) (sd_card:full_writes)`)
 	sdSync := byNode(`max by (node) (sd_card_probe_sync_write_seconds)`)
+	sdWearDays := byNode(`sd_card:days_until_wear_limit`)
 	sdMade := map[string]string{}
 	if res, err := p.query(ctx, `max by (node, manufactured) (sd_card_info)`); err == nil {
 		for _, s := range res {
@@ -412,6 +416,10 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 		if v, ok := sdSync[name]; ok {
 			r := round1(v * 1000)
 			n.SDCardSyncWriteMs = &r
+		}
+		if v, ok := sdWearDays[name]; ok {
+			r := float64(int64(v + 0.5))
+			n.SDCardWearLimitDays = &r
 		}
 		resp.Nodes = append(resp.Nodes, n)
 	}

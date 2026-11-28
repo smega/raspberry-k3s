@@ -1,8 +1,8 @@
-# SDCardSlowing, SDCardVerySlow, SDCardWearHigh
+# SDCardSlowing, SDCardVerySlow, SDCardWearHigh, SDCardWearForecast
 
 **Severity:** warning (phone, normal priority)
 
-Three alerts on the same card, from the same probe:
+Four alerts on the same card, from the same probe:
 
 - **SDCardSlowing:** slower than its own past ( below ). Needs a week of
   history, so it is blind on a new card.
@@ -12,6 +12,11 @@ Three alerts on the same card, from the same probe:
   count of what was written to the root filesystem
   ( `sd_card_rootfs_written_bytes`, `sd_card:full_writes` ). A floor: the
   card writes more internally. Not a failure, a "plan the next card".
+- **SDCardWearForecast:** at the card's write rate of the last week, it
+  reaches 500 full writes within 90 days ( `sd_card:days_until_wear_limit`,
+  also on the status page's Cluster tab ). Time to buy a high-endurance
+  card, not to panic. Only wear is forecast: speed didn't drift before
+  the 2026-11-26 failure, it jumped from 10 ms to 1360 ms in a day.
 
 ## What fired
 

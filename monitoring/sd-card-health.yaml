@@ -243,6 +243,31 @@ spec:
           expr: sd_card_rootfs_written_bytes / sd_card_capacity_bytes
         - record: sd_card:written_bytes_per_day
           expr: deriv(sd_card_rootfs_written_bytes[7d]) * 86400
+        # The forecast: at the card's own write rate of the last week, how
+        # many days until it reaches the wear alert's 500 full writes. Only
+        # wear can be forecast here: speed didn't drift before the 2026-11-26
+        # failure, kube-slave2's daily median went from 10 ms to 1360 ms in
+        # one day, so a trend line on it would only have produced noise.
+        # Per node: a probe restart starts a new series.
+        - record: sd_card:full_writes_per_day
+          expr: max by (node) (sd_card:written_bytes_per_day / sd_card_capacity_bytes)
+        - record: sd_card:days_until_wear_limit
+          expr: >-
+            clamp_min(500 - max by (node) (sd_card:full_writes), 0)
+              / (sd_card:full_writes_per_day > 0)
+        - alert: SDCardWearForecast
+          expr: sd_card:days_until_wear_limit < 90
+          for: 1d
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/SDCardSlowing.md
+            summary: "{{ $labels.node }}: the SD card reaches 500 full writes in {{ $value | printf \"%.0f\" }} days at its current rate"
+            description: >-
+              At the rate this card has been written in the last week, it
+              reaches the wear alert's level within three months. Buy a
+              high-endurance card now and clone this one at a calm moment,
+              or find what writes so much ( sd_card:written_bytes_per_day ).
         - alert: SDCardWearHigh
           expr: sd_card:full_writes > 500
           for: 1h

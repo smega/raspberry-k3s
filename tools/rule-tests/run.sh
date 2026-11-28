@@ -30,6 +30,7 @@ extract_all traffic-slo.rules.yaml ../../deployments/21-slos.generated.yaml ../.
 extract ../../monitoring/release-rate-rules.yaml release-rate.rules.yaml
 extract ../../monitoring/node-runtime-rules.yaml node-runtime.rules.yaml status-slo.rules.yaml
 extract_all status-slo.rules.yaml ../../deployments/21-slos.generated.yaml ../../deployments/11-status-slo-alerts.yaml
+extract_all sd-card.rules.yaml ../../monitoring/sd-card-health.yaml
 docker run --rm -v "$PWD:/t" -w /t --entrypoint promtool quay.io/prometheus/prometheus:v3.5.0 \
-  test rules traffic-slo.test.yaml release-rate.test.yaml node-runtime.test.yaml status-slo.test.yaml
-rm -f traffic-slo.rules.yaml release-rate.rules.yaml node-runtime.rules.yaml status-slo.rules.yaml
+  test rules traffic-slo.test.yaml release-rate.test.yaml node-runtime.test.yaml status-slo.test.yaml sd-card.test.yaml
+rm -f traffic-slo.rules.yaml release-rate.rules.yaml node-runtime.rules.yaml status-slo.rules.yaml sd-card.rules.yaml

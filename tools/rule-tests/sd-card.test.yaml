@@ -1,0 +1,37 @@
+# Run with tools/rule-tests/run.sh.
+rule_files: [sd-card.rules.yaml]
+evaluation_interval: 1h
+tests:
+  # kube-master's card at 450 full writes, written once its size a day:
+  # 50 days to 500 -> SDCardWearForecast after a day of it. kube-slave3 at
+  # 18, a tenth of its size a day ( ~4800 days ): thousands of days, nothing.
+  - interval: 1h
+    input_series:
+      - series: 'sd_card_rootfs_written_bytes{instance="10.42.0.5:9102",node="kube-master"}'
+        values: '1.44e13+1.3333333333e9x40'
+      - series: 'sd_card_capacity_bytes{instance="10.42.0.5:9102",node="kube-master"}'
+        values: '3.2e10x40'
+      - series: 'sd_card_rootfs_written_bytes{instance="10.42.3.7:9102",node="kube-slave3"}'
+        values: '5.76e11+1.3333333333e8x40'
+      - series: 'sd_card_capacity_bytes{instance="10.42.3.7:9102",node="kube-slave3"}'
+        values: '3.2e10x40'
+    promql_expr_test:
+      - expr: round(sd_card:days_until_wear_limit)
+        eval_time: 30h
+        exp_samples:
+          - labels: '{node="kube-master"}'
+            value: 49
+          - labels: '{node="kube-slave3"}'
+            value: 4819
+    alert_rule_test:
+      - eval_time: 20h
+        alertname: SDCardWearForecast
+        exp_alerts: []
+      - eval_time: 30h
+        alertname: SDCardWearForecast
+        exp_alerts:
+          - exp_labels: {severity: warning, node: kube-master}
+            exp_annotations:
+              summary: "kube-master: the SD card reaches 500 full writes in 49 days at its current rate"
+              description: "At the rate this card has been written in the last week, it reaches the wear alert's level within three months. Buy a high-endurance card now and clone this one at a calm moment, or find what writes so much ( sd_card:written_bytes_per_day )."
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/SDCardSlowing.md
