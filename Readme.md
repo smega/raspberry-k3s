@@ -266,6 +266,32 @@ read-only RBAC ) that Alertmanager posts to next to ntfy
 ( `monitoring/alert-diagnostics.yaml` ). Separate webhooks: if it is down,
 the alert still arrives, only without the follow-up.
 
+### Fixing it from the notification
+
+The diagnostics message has buttons: restart the alert's Deployment,
+cordon or uncordon its node, silence it for an hour. A tap goes to
+`api-status.smega.eu/act/<token>` and `phone-actions/` does that one
+thing.
+
+```
+token        HMAC-signed: one action, one target, 30 minutes, once
+             ( the used ones in a ConfigMap, compare-and-swap )
+allowed      restart in public-demo, public-dashboard, monitoring and
+             observability; cordon and uncordon workers, never the
+             control plane; silence one alert
+checked      when alert-diagnostics asks for the button, and again on
+             the tap; a GET only says what it would do
+reachable    /act/ through Kong, rate limited; minting on an internal
+             port only alert-diagnostics can reach
+rights       its own namespace and ServiceAccount, Roles for exactly
+             those verbs; alert-diagnostics stays read-only
+told         an Event on the object and a "Done from the phone" message
+```
+
+Tested 2026-11-28: a used button answers 409, a forged or edited token
+403, a control-plane cordon is refused, a kube-system restart isn't even
+minted.
+
 ### How many of my alerts were real?
 
 Every Monday morning the same image runs as a CronJob ( `alert-audit` )
