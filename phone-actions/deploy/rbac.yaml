@@ -1,0 +1,108 @@
+# What a button can do, and nothing more: restart a Deployment in four
+# namespaces, cordon or uncordon a node, write an Event about it, and keep
+# its list of used tokens. Silences go to Alertmanager's API, not through
+# Kubernetes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [phone-actions-used]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: phone-actions}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: phone-actions-nodes
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: phone-actions-nodes
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-nodes}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+# Restart: a patch of the pod template's annotation, like kubectl rollout
+# restart. Bound only in the namespaces actions.go allows.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: phone-actions-restart
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: public-demo
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-restart}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: public-dashboard
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-restart}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: monitoring
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-restart}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: observability
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-restart}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: phone-actions
+  namespace: default
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: phone-actions-events}
+subjects: [{kind: ServiceAccount, name: phone-actions, namespace: phone-actions}]
+---
+# Node events go to default.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: phone-actions-events
+rules:
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]

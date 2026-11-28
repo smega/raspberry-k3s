@@ -88,6 +88,9 @@ spec:
               value: http://grafana-kube-prometheus-st-prometheus.monitoring.svc:9090
             - name: LOKI_URL
               value: http://loki.observability.svc:3100
+            # Buttons under the diagnostics ( ../phone-actions/ ).
+            - name: PHONE_ACTIONS_URL
+              value: http://phone-actions.phone-actions.svc:8081
           ports:
             - name: http
               containerPort: 8080

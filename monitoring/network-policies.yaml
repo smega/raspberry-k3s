@@ -117,3 +117,50 @@ spec:
               app.kubernetes.io/name: loki
       ports:
         - port: 9093
+---
+# phone-actions ( ../phone-actions/ ): a button's silence goes to
+# Alertmanager, and what a tap did goes back to the phone through
+# alert-diagnostics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: from-phone-actions
+  namespace: monitoring
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [alertmanager]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: phone-actions
+          podSelector:
+            matchLabels:
+              app: phone-actions
+      ports:
+        - { protocol: TCP, port: 9093 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alert-diagnostics-from-phone-actions
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app: alert-diagnostics
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: phone-actions
+          podSelector:
+            matchLabels:
+              app: phone-actions
+      ports:
+        - { protocol: TCP, port: 8080 }

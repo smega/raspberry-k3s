@@ -1,0 +1,134 @@
+# phone-actions ( ../main.go ): the buttons under an alert on my phone.
+# Port 8080 is public through Kong ( /act/<token> only, rate limited );
+# port 8081 mints tokens for alert-diagnostics and nothing else reaches it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: phone-actions-used
+  namespace: phone-actions
+  annotations:
+    # The service writes the used tokens here; Flux only creates it.
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+spec:
+  # One is enough; two would be safe too ( the used-token check is a
+  # compare-and-swap on the ConfigMap ).
+  replicas: 1
+  selector:
+    matchLabels:
+      app: phone-actions
+  template:
+    metadata:
+      labels:
+        app: phone-actions
+    spec:
+      serviceAccountName: phone-actions
+      imagePullSecrets:
+        - name: zot-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: actions
+          image: registry.smdoes.eu/raspberry/phone-actions:main-1795899534-368d0a7 # {"$imagepolicy": "flux-system:phone-actions"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          env:
+            - name: ALERTMANAGER_URL
+              value: http://grafana-kube-prometheus-st-alertmanager.monitoring.svc:9093
+            - name: CONFIRM_URL
+              value: http://alert-diagnostics.monitoring.svc/confirm
+            - name: PUBLIC_BASE
+              value: https://api-status.smega.eu
+          ports:
+            - name: public
+              containerPort: 8080
+            - name: internal
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: public
+          volumeMounts:
+            - name: key
+              mountPath: /etc/phone-actions
+              readOnly: true
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 48Mi
+      volumes:
+        # The signing key ( SOPS, private repo ).
+        - name: key
+          secret:
+            secretName: phone-actions-key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+spec:
+  selector:
+    app: phone-actions
+  ports:
+    - name: public
+      port: 8080
+      targetPort: public
+    - name: internal
+      port: 8081
+      targetPort: internal
+---
+# Only /act/ on the API host, only the public port. Flagger owns the
+# api-status route for "/" ( deployments/18-status-api-canary.yaml ); the
+# longer prefix wins.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: phone-actions
+  namespace: phone-actions
+  annotations:
+    konghq.com/plugins: phone-actions-rate-limit
+spec:
+  parentRefs:
+    - name: public-gateway
+      namespace: kong
+      sectionName: http
+  hostnames:
+    - api-status.smega.eu
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /act/
+      backendRefs:
+        - name: phone-actions
+          port: 8080
+---
+# Every request reaches Kong from the VPS, so per client is global: ten
+# taps a minute is far more than a person needs and far less than a guess
+# at a token would.
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: phone-actions-rate-limit
+  namespace: phone-actions
+plugin: rate-limiting
+config:
+  minute: 10
+  policy: local

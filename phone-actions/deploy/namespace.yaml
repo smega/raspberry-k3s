@@ -1,0 +1,13 @@
+# Its own namespace: the only workload here that can change the cluster,
+# and the only one besides the public pages that Kong may route to.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: phone-actions
+  labels:
+    expose-via-public-gateway: "true"
+    # Image signatures checked by the policy-controller ( image-policies/ ).
+    policy.sigstore.dev/include: "true"
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    smega.eu/guardrails: enforce
