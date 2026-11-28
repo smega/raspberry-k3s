@@ -91,9 +91,12 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := s.kube.markUsed(ctx, c, now); err != nil {
+		// Not 502/503/504: the VPS's nginx swaps those for the status
+		// page's stand-in ( puppet-production status.conf ), and the
+		// reason would be lost.
 		code := http.StatusConflict
 		if !errors.Is(err, errUsed) {
-			code = http.StatusServiceUnavailable
+			code = http.StatusInternalServerError
 			log.Printf("%s: can't record the token ( %v ), refusing", describe(c), err)
 			err = errors.New("can't record the button's use, nothing done")
 		}
@@ -104,7 +107,7 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("%s: %v", describe(c), err)
 		s.tell(ctx, "Phone action failed", describe(c)+": "+err.Error())
-		http.Error(w, "failed: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "failed: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	log.Printf("%s: done", describe(c))
