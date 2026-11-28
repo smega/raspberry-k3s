@@ -214,7 +214,8 @@ spec:
 # alerts, cordons, NotReady nodes, status checker outages, rollouts,
 # restarts and commits around it. Pushed to the private repo, which takes
 # drafts with exact times; the public postmortems/ get a reviewed version.
-# Without DRAFTS_REPO the draft only goes to the job's log.
+# The key is the private repo's own Secret ( incident-drafts-key, write,
+# that repo only ).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -259,7 +260,7 @@ spec:
                 - name: PROMETHEUS_URL
                   value: http://grafana-kube-prometheus-st-prometheus.monitoring.svc:9090
                 - name: DRAFTS_REPO
-                  value: ""
+                  value: git@github.com:smega/raspberry-k3s-private.git
                 - name: TMPDIR
                   value: /tmp
               volumeMounts:
