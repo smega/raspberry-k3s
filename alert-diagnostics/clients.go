@@ -97,7 +97,7 @@ type ntfyClient struct {
 // ntfy rejects messages over 4096 bytes.
 const ntfyMax = 3900
 
-func (n *ntfyClient) send(ctx context.Context, title, body, click string) error {
+func (n *ntfyClient) send(ctx context.Context, title, body, click string, actions ...string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.topic, bytes.NewBufferString(truncate(body, ntfyMax)))
 	if err != nil {
 		return err
@@ -108,6 +108,10 @@ func (n *ntfyClient) send(ctx context.Context, title, body, click string) error 
 	req.Header.Set("Tags", "mag")
 	if strings.HasPrefix(click, "https://") {
 		req.Header.Set("Click", click)
+	}
+	// ntfy's "http" actions: buttons that POST to a URL ( phone-actions ).
+	if len(actions) > 0 {
+		req.Header.Set("Actions", strings.Join(actions, "; "))
 	}
 	resp, err := n.http.Do(req)
 	if err != nil {

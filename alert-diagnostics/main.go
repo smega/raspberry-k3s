@@ -56,6 +56,8 @@ type server struct {
 	ntfy *ntfyClient
 	sent *counter
 	web  *http.Client
+	// phone-actions' internal address; empty: no buttons.
+	phone string
 
 	mu   sync.Mutex
 	done map[string]time.Time
@@ -106,7 +108,7 @@ func (s *server) diagnose(a alert) {
 	defer cancel()
 	name := a.Labels["alertname"]
 	body := s.report(ctx, a)
-	if err := s.ntfy.send(ctx, "Diagnostics: "+name, body, a.Annotations["runbook_url"]); err != nil {
+	if err := s.ntfy.send(ctx, "Diagnostics: "+name, body, a.Annotations["runbook_url"], s.actions(ctx, a)...); err != nil {
 		log.Printf("%s: could not send to ntfy: %v", name, err)
 		return
 	}
@@ -124,13 +126,14 @@ func main() {
 	}
 	httpc := &http.Client{Timeout: 10 * time.Second}
 	s := &server{
-		kube: kube,
-		prom: &httpJSON{base: strings.TrimRight(os.Getenv("PROMETHEUS_URL"), "/"), http: httpc},
-		loki: &httpJSON{base: strings.TrimRight(os.Getenv("LOKI_URL"), "/"), http: httpc},
-		ntfy: &ntfyClient{topic: topic, http: httpc},
-		sent: &counter{n: map[notifyKey]uint64{}},
-		web:  &http.Client{Timeout: 15 * time.Second},
-		done: map[string]time.Time{},
+		kube:  kube,
+		prom:  &httpJSON{base: strings.TrimRight(os.Getenv("PROMETHEUS_URL"), "/"), http: httpc},
+		loki:  &httpJSON{base: strings.TrimRight(os.Getenv("LOKI_URL"), "/"), http: httpc},
+		ntfy:  &ntfyClient{topic: topic, http: httpc},
+		sent:  &counter{n: map[notifyKey]uint64{}},
+		web:   &http.Client{Timeout: 15 * time.Second},
+		phone: strings.TrimRight(os.Getenv("PHONE_ACTIONS_URL"), "/"),
+		done:  map[string]time.Time{},
 	}
 
 	// The CronJob modes start in a fresh pod: kube-router lets its address
@@ -167,6 +170,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alert", s.handle)
 	mux.HandleFunc("/metrics", s.sent.serve)
+	mux.HandleFunc("/confirm", s.confirm)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	log.Printf("alert-diagnostics listening on :8080")
 	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}

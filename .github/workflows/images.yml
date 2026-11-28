@@ -16,6 +16,9 @@ on:
       - cron/**
       - alert-diagnostics/**
       - node-remediator/**
+      - phone-actions/*.go
+      - phone-actions/go.mod
+      - phone-actions/Dockerfile
       - pi-temp-led/Dockerfile
       - pi-temp-led/app/**
       - .github/workflows/images.yml
@@ -43,6 +46,7 @@ jobs:
       checker: ${{ steps.f.outputs.checker == 'true' || inputs.all == true }}
       diag: ${{ steps.f.outputs.diag == 'true' || inputs.all == true }}
       remediator: ${{ steps.f.outputs.remediator == 'true' || inputs.all == true }}
+      phone: ${{ steps.f.outputs.phone == 'true' || inputs.all == true }}
       led: ${{ steps.f.outputs.led == 'true' || inputs.all == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +71,11 @@ jobs:
             remediator:
               - *shared
               - node-remediator/**
+            phone:
+              - *shared
+              - phone-actions/*.go
+              - phone-actions/go.mod
+              - phone-actions/Dockerfile
             led:
               - *shared
               - pi-temp-led/Dockerfile
@@ -136,6 +145,19 @@ jobs:
     with:
       image: node-remediator
       context: node-remediator
+    secrets: inherit
+
+  phone-actions:
+    needs: changes
+    if: needs.changes.outputs.phone == 'true'
+    uses: ./.github/workflows/build-image.yml
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    with:
+      image: phone-actions
+      context: phone-actions
     secrets: inherit
 
   pi-temp-led:

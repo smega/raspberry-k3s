@@ -235,3 +235,32 @@ spec:
   policy:
     numerical:
       order: asc
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: phone-actions
+  namespace: flux-system
+spec:
+  image: registry.smdoes.eu/raspberry/phone-actions
+  interval: 5m
+  secretRef:
+    name: zot-registry
+  exclusionList:
+    - "^latest$"
+    - "\\.sig$"
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: phone-actions
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: phone-actions
+  filterTags:
+    pattern: "^main-(?P<ts>[0-9]+)-[a-f0-9]{7}$"
+    extract: "$ts"
+  policy:
+    numerical:
+      order: asc

@@ -80,3 +80,14 @@ func TestCounter(t *testing.T) {
 		t.Errorf("one message for A, none for the resolved B: %v", c.n)
 	}
 }
+
+func TestButtonsFor(t *testing.T) {
+	b := buttonsFor(alert{Labels: map[string]string{"alertname": "KubePodCrashLooping", "namespace": "public-demo", "pod": "status-api-primary-c49c86cc5-psgnv"}})
+	if len(b) != 2 || b[0].Target != "public-demo/status-api-primary" || b[1].Target != "KubePodCrashLooping/public-demo" {
+		t.Errorf("pod alert: %+v", b)
+	}
+	b = buttonsFor(alert{Labels: map[string]string{"alertname": "NodeAutoCordoned", "node": "kube-slave2"}})
+	if len(b) != 2 || b[0].Action != "uncordon" || b[1].Target != "NodeAutoCordoned" {
+		t.Errorf("node alert: %+v", b)
+	}
+}
