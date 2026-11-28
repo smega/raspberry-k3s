@@ -22,6 +22,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -39,7 +40,8 @@ type alert struct {
 }
 
 type webhook struct {
-	Alerts []alert `json:"alerts"`
+	Receiver string  `json:"receiver"`
+	Alerts   []alert `json:"alerts"`
 }
 
 const (
@@ -52,9 +54,10 @@ type server struct {
 	prom *httpJSON
 	loki *httpJSON
 	ntfy *ntfyClient
+	sent *counter
 
 	mu   sync.Mutex
-	sent map[string]time.Time
+	done map[string]time.Time
 }
 
 // fresh reports whether this alert's diagnostics haven't been sent within
@@ -62,15 +65,15 @@ type server struct {
 func (s *server) fresh(fp string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for k, t := range s.sent {
+	for k, t := range s.done {
 		if now.Sub(t) > dedupFor {
-			delete(s.sent, k)
+			delete(s.done, k)
 		}
 	}
-	if _, ok := s.sent[fp]; ok {
+	if _, ok := s.done[fp]; ok {
 		return false
 	}
-	s.sent[fp] = now
+	s.done[fp] = now
 	return true
 }
 
@@ -87,6 +90,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 	// Answer Alertmanager at once: collecting takes seconds, and it would
 	// retry ( and resend ) on a timeout.
 	w.WriteHeader(http.StatusAccepted)
+	s.sent.record(hook)
 	now := time.Now()
 	for _, a := range hook.Alerts {
 		if a.Status != "firing" || !s.fresh(a.Fingerprint, now) {
@@ -123,11 +127,28 @@ func main() {
 		prom: &httpJSON{base: strings.TrimRight(os.Getenv("PROMETHEUS_URL"), "/"), http: httpc},
 		loki: &httpJSON{base: strings.TrimRight(os.Getenv("LOKI_URL"), "/"), http: httpc},
 		ntfy: &ntfyClient{topic: topic, http: httpc},
-		sent: map[string]time.Time{},
+		sent: &counter{n: map[notifyKey]uint64{}},
+		done: map[string]time.Time{},
+	}
+
+	// alert-diagnostics audit: the weekly report, once ( a CronJob ).
+	if len(os.Args) > 1 && os.Args[1] == "audit" {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		body, err := s.audit(ctx, time.Now())
+		if err != nil {
+			log.Fatalf("audit: %v", err)
+		}
+		fmt.Println(body)
+		if err := s.ntfy.send(ctx, "Alert audit: the last 7 days", body, ""); err != nil {
+			log.Fatalf("audit: could not send to ntfy: %v", err)
+		}
+		return
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alert", s.handle)
+	mux.HandleFunc("/metrics", s.sent.serve)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	log.Printf("alert-diagnostics listening on :8080")
 	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}

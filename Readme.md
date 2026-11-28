@@ -255,6 +255,24 @@ read-only RBAC ) that Alertmanager posts to next to ntfy
 ( `monitoring/alert-diagnostics.yaml` ). Separate webhooks: if it is down,
 the alert still arrives, only without the follow-up.
 
+### How many of my alerts were real?
+
+Every Monday morning the same image runs as a CronJob ( `alert-audit` )
+and sends one more quiet message: the last 7 days of alerts, from
+Prometheus' `ALERTS` series.
+
+```
+fired        how many times each alert started, and its longest run
+short        runs over within 10 minutes: it stopped before I could act
+noise        3 or more runs, half of them short: a longer for:, or no alert
+on for days  a day or more: fixed, or it teaches me to ignore it
+phone        messages that actually arrived ( after grouping and
+             inhibition ), counted by alert-diagnostics itself
+```
+
+Whether an alert needed action is the part no query knows; the report is
+the list to go through with that question.
+
 ### Pull request previews
 
 A pull request labelled `preview` that changes `frontend/` gets its own

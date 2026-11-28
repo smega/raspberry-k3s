@@ -67,7 +67,7 @@ func TestShorts(t *testing.T) {
 }
 
 func TestFresh(t *testing.T) {
-	s := &server{sent: map[string]time.Time{}}
+	s := &server{done: map[string]time.Time{}}
 	now := time.Now()
 	if !s.fresh("a", now) || s.fresh("a", now.Add(time.Minute)) || !s.fresh("a", now.Add(2*time.Hour)) {
 		t.Error("dedup window wrong")

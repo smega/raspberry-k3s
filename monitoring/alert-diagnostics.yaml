@@ -6,6 +6,10 @@
 #
 # Read-only in the cluster. The ntfy topic comes from the same Secret
 # Alertmanager uses ( alertmanager-notify, ntfy-warning-url ).
+#
+# It also counts the notifications it gets, which are the ones that reached
+# the phone ( /metrics ), and the same image runs the weekly alert audit
+# ( CronJob alert-audit, below ).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -85,7 +89,8 @@ spec:
             - name: LOKI_URL
               value: http://loki.observability.svc:3100
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8080
           readinessProbe:
             httpGet:
               path: /healthz
@@ -120,3 +125,86 @@ spec:
   ports:
     - port: 80
       targetPort: 8080
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: alert-diagnostics
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  selector:
+    matchLabels:
+      app: alert-diagnostics
+  podMetricsEndpoints:
+    - port: http
+      interval: 1m
+---
+# The weekly alert audit ( ../alert-diagnostics/audit.go ): how often each
+# alert fired in the last 7 days, how many runs were over within 10
+# minutes, which stayed on for a day, how many messages reached the phone.
+# One quiet ntfy message, Monday morning before work.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: alert-audit
+  namespace: monitoring
+spec:
+  schedule: "30 7 * * 1"
+  timeZone: Europe/London
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          # Not app: alert-diagnostics: the Service would send it alerts.
+          labels:
+            app: alert-audit
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: alert-diagnostics
+          imagePullSecrets:
+            - name: zot-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: audit
+              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795857502-6344243 # {"$imagepolicy": "flux-system:alert-diagnostics"}
+              command: [/app/alert-diagnostics, audit]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+                readOnlyRootFilesystem: true
+              env:
+                - name: NTFY_URL_FILE
+                  value: /etc/ntfy/ntfy-warning-url
+                - name: PROMETHEUS_URL
+                  value: http://grafana-kube-prometheus-st-prometheus.monitoring.svc:9090
+              volumeMounts:
+                - name: ntfy
+                  mountPath: /etc/ntfy
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 16Mi
+                limits:
+                  cpu: 200m
+                  memory: 64Mi
+          volumes:
+            - name: ntfy
+              secret:
+                secretName: alertmanager-notify
+                items:
+                  - key: ntfy-warning-url
+                    path: ntfy-warning-url
