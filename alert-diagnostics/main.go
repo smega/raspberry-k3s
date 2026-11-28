@@ -133,6 +133,13 @@ func main() {
 		done: map[string]time.Time{},
 	}
 
+	// The CronJob modes start in a fresh pod: kube-router lets its address
+	// through Prometheus' NetworkPolicy only once it has synced, a few
+	// seconds to a minute later ( "connection refused" until then, seen
+	// 2026-11-28 ).
+	if len(os.Args) > 1 {
+		waitReachable(s.prom.base+"/-/ready", 90*time.Second)
+	}
 	// alert-diagnostics timeline: postmortem drafts ( a CronJob ).
 	if len(os.Args) > 1 && os.Args[1] == "timeline" {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -164,4 +171,21 @@ func main() {
 	log.Printf("alert-diagnostics listening on :8080")
 	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
+}
+
+func waitReachable(u string, max time.Duration) {
+	c := &http.Client{Timeout: 5 * time.Second}
+	deadline := time.Now().Add(max)
+	for {
+		resp, err := c.Get(u)
+		if err == nil {
+			resp.Body.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			log.Printf("%s still unreachable after %s: %v", u, max, err)
+			return
+		}
+		time.Sleep(5 * time.Second)
+	}
 }
