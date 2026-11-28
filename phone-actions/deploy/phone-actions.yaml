@@ -39,7 +39,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: actions
-          image: registry.smdoes.eu/raspberry/phone-actions:main-1795899534-368d0a7 # {"$imagepolicy": "flux-system:phone-actions"}
+          image: registry.smdoes.eu/raspberry/phone-actions:main-1795901858-29c3fd5 # {"$imagepolicy": "flux-system:phone-actions"}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
