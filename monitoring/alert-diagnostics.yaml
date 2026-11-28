@@ -75,7 +75,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: diagnostics
-          image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795891329-1e35746 # {"$imagepolicy": "flux-system:alert-diagnostics"}
+          image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795892479-6dfb9e5 # {"$imagepolicy": "flux-system:alert-diagnostics"}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -178,7 +178,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: audit
-              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795891329-1e35746 # {"$imagepolicy": "flux-system:alert-diagnostics"}
+              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795892479-6dfb9e5 # {"$imagepolicy": "flux-system:alert-diagnostics"}
               command: [/app/alert-diagnostics, audit]
               securityContext:
                 allowPrivilegeEscalation: false
@@ -246,7 +246,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: timeline
-              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795891329-1e35746 # {"$imagepolicy": "flux-system:alert-diagnostics"}
+              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795892479-6dfb9e5 # {"$imagepolicy": "flux-system:alert-diagnostics"}
               command: [/app/alert-diagnostics, timeline]
               securityContext:
                 allowPrivilegeEscalation: false
