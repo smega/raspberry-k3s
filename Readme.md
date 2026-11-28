@@ -350,6 +350,15 @@ home IP shares GitHub's 60 unauthenticated requests an hour with
 everything else, and one request per commit used them up on the first
 day.
 
+## Game days, in public
+
+The status page has a Game days tab: every time I broke the cluster on
+purpose, what visitors would have seen, what it found and what changed
+because of it ( `content/game-days.json`, loaded at runtime like the
+incident log ). 13 scenarios and 29 runs so far; the node crash alone took
+seven runs to pass, each finding the next layer. The scripts and the raw
+results, with exact times, are in my private infra repo.
+
 ## Sick nodes drain themselves
 
 Twice a slow SD card left a Pi Ready and useless ( incident log,

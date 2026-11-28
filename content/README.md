@@ -14,5 +14,11 @@ no-cache`, so neither Cloudflare nor the browser keeps an old copy.
   `lesson`, and optionally `link` to a longer write-up (e.g. in
   `postmortems/`).
 
+- `game-days.json` -- the game day log (Game days tab), newest first.
+  Fields: `date`, `scenario` ( the script ), `title`, `result` ( `pass`,
+  `fail`, `fail-then-pass`, `finding` ), `runs`, `measured`, and
+  optionally `found`, `fix`, `link`. Dates only: the exact times stay in
+  the private results ( infra game-days/results.md ).
+
 A ConfigMap holds at most 1 MiB, plenty for text; images belong elsewhere.
 Check a change before pushing: `python3 -m json.tool incidents.json`.

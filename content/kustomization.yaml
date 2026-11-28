@@ -18,3 +18,4 @@ configMapGenerator:
   - name: status-content
     files:
       - incidents.json
+      - game-days.json

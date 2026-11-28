@@ -729,6 +729,96 @@ function IncidentsView() {
   )
 }
 
+const GAME_DAY_RESULT = {
+  pass: { text: 'Pass', color: GOOD },
+  fail: { text: 'Fail', color: CRITICAL },
+  'fail-then-pass': { text: 'Failed, fixed, passed', color: GOOD },
+  finding: { text: 'Finding', color: null },
+}
+
+function GameDayEntry({ g }) {
+  const label = { fontWeight: 600, color: INK_PRIMARY }
+  const p = { margin: '6px 0 0', fontSize: '14px', color: INK_SECONDARY, lineHeight: 1.6 }
+  const r = GAME_DAY_RESULT[g.result] || { text: g.result, color: null }
+  return (
+    <article style={{ padding: '18px 0', borderTop: `1px solid ${BORDER}` }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+        <time dateTime={g.date} style={{ fontSize: '12px', color: INK_MUTED, minWidth: '88px' }}>
+          {formatIncidentDate(g.date)}
+        </time>
+        <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: INK_PRIMARY }}>{g.title}</h3>
+        <span
+          style={{
+            fontSize: '11px',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            border: `1px solid ${r.color ? `${r.color}55` : BORDER}`,
+            color: r.color || INK_SECONDARY,
+          }}
+        >
+          {r.text}
+          {g.runs > 1 ? ` · ${g.runs} runs` : ''}
+        </span>
+      </div>
+      <div style={{ maxWidth: '760px' }}>
+        <p style={p}>{g.measured}</p>
+        {g.found && (
+          <p style={p}>
+            <span style={label}>Found:</span> {g.found}
+          </p>
+        )}
+        {g.fix && (
+          <p style={p}>
+            <span style={label}>Changed:</span> {g.fix}
+          </p>
+        )}
+        {g.link && (
+          <p style={p}>
+            <a href={g.link} target="_blank" rel="noreferrer" style={{ color: INK_PRIMARY, fontWeight: 500 }}>
+              Full write-up
+            </a>
+          </p>
+        )}
+      </div>
+    </article>
+  )
+}
+
+// Breaking the cluster on purpose, and what each time found. Like the
+// incident log: content/game-days.json, mounted from a ConfigMap.
+function GameDaysView() {
+  const [days, setDays] = useState(null)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    fetch('/content/game-days.json', { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+      .then(setDays, () => setError(true))
+  }, [])
+  const runs = days ? days.reduce((n, g) => n + (g.runs || 1), 0) : 0
+  const changed = days ? days.filter((g) => g.fix).length : 0
+  return (
+    <>
+      <PageIntro title="Game days">
+        I break the cluster on purpose, with a script that measures what visitors would have seen, and write down
+        what each run found. A failed run is the useful kind: it finds the next thing to fix before a real failure
+        does. One of them runs by itself on the first Tuesday of every month.
+      </PageIntro>
+      {days && (
+        <Card>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px' }}>
+            <StatTile label="Scenarios" value={days.length} detail="node and DNS crashes, a dead control plane, broken releases" />
+            <StatTile label="Runs" value={runs} detail="most with the sites probed from outside every second" />
+            <StatTile label="Led to a change" value={changed} detail="in the cluster, the alerts or the scripts" />
+          </div>
+        </Card>
+      )}
+      {error && <p style={{ color: CRITICAL, fontSize: '14px' }}>Could not load the game days.</p>}
+      {!days && !error && <p style={{ color: INK_MUTED, fontSize: '14px' }}>Loading...</p>}
+      <div style={{ marginTop: '12px' }}>{days && days.map((g) => <GameDayEntry key={`${g.date}-${g.scenario}-${g.title}`} g={g} />)}</div>
+    </>
+  )
+}
+
 function formatAgo(iso) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
   if (s < 90) return 'just now'
@@ -1692,6 +1782,7 @@ const TABS = [
   { id: 'cluster', label: 'Cluster', hash: '#cluster' },
   { id: 'supply', label: 'Supply chain', hash: '#supply-chain' },
   { id: 'incidents', label: 'Incidents', hash: '#incidents' },
+  { id: 'gamedays', label: 'Game days', hash: '#game-days' },
 ]
 
 function tabFromHash() {
@@ -1913,6 +2004,8 @@ function App() {
           <SupplyChainView apiBase={apiBase} />
         ) : tab === 'incidents' ? (
           <IncidentsView />
+        ) : tab === 'gamedays' ? (
+          <GameDaysView />
         ) : (
           <ServicesView apiBase={apiBase} />
         )}

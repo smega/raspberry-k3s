@@ -1,0 +1,128 @@
+[
+  {
+    "date": "2026-11-28",
+    "scenario": "cluster-unreachable",
+    "title": "The whole cluster unreachable from the VPS",
+    "result": "pass",
+    "runs": 2,
+    "measured": "Every packet from the VPS to the four nodes dropped for 3 minutes, as if the home line or the power had gone. The status page's stand-in on the VPS answered within 9-12 seconds, with the VPS's own check of every service a minute or so later. No request got neither page, and the real page was back seconds after the packets flowed again.",
+    "found": "On the first run every request waited about 11 seconds while nginx tried all four dead nodes before falling back.",
+    "fix": "The stand-in's timer leaves a marker while the cluster is gone, and nginx serves the stand-in at once while it is there."
+  },
+  {
+    "date": "2026-11-27",
+    "scenario": "node-remediation",
+    "title": "A worker's SD card goes slow, and nobody touches anything",
+    "result": "pass",
+    "runs": 1,
+    "measured": "A slow card forced through Node Problem Detector's own check: detected after 3 minutes, the node cordoned and drained 2 minutes later, no failed probe, and uncordoned by itself 24 minutes after the card was fast again.",
+    "found": "The game day's own health check waited for every node to be Ready without a cordon, which a drained node can't be; it timed out although the cluster was fine.",
+    "fix": "The script now checks that the public workloads are at full strength instead."
+  },
+  {
+    "date": "2026-11-23",
+    "scenario": "dns-node-crash",
+    "title": "A node running CoreDNS crashes",
+    "result": "fail",
+    "runs": 1,
+    "measured": "DNS held: 22 of 8,000 lookups failed ( 0.3% ) until the dead replica left the endpoints, and no origin probe failed.",
+    "found": "The node came back Ready but couldn't start a single container: its 2016 SD card took 340 ms per write. Kubernetes moves pods only off a node that stops reporting, so nothing moved for an hour, and the old script logged the run as a pass.",
+    "fix": "A run that doesn't recover now fails. New alerts for a node that can't start containers and for a slow card, kube-state-metrics on two nodes, the card replaced, and later sick nodes drain themselves."
+  },
+  {
+    "date": "2026-11-21",
+    "scenario": "compromised-pod",
+    "title": "A compromised public pod: what can it reach?",
+    "result": "pass",
+    "runs": 2,
+    "measured": "A pod with the public page's labels tried the Kubernetes API, Prometheus, Loki, the kubelet, Grafana, the other apps and the home router. Before the NetworkPolicies every one answered; after them, none did, while every real path ( the sites, the API's queries, scraping, traces ) still worked.",
+    "found": "The monitoring, tracing and gateway namespaces had no policies at all.",
+    "fix": "Default deny for incoming traffic there too, with the gateway change rolled out behind an automatic rollback."
+  },
+  {
+    "date": "2026-11-20",
+    "scenario": "node-crash",
+    "title": "A worker crashes, with connection reuse back on",
+    "result": "pass",
+    "runs": 1,
+    "measured": "The VPS reuses connections to the nodes again ( without it, every request paid a handshake over Tailscale ). The crashed node's kept-alive connection got a reset and nginx moved on: no failed request at the origin.",
+    "found": "The script's ssh to restart the crashed node never connected, so it stayed down until restarted by hand.",
+    "fix": "The restart retries now."
+  },
+  {
+    "date": "2026-11-19",
+    "scenario": "master-down",
+    "title": "The control plane down for 15 minutes",
+    "result": "pass",
+    "runs": 1,
+    "measured": "The Kubernetes API was gone for 15 minutes; the public sites never noticed, and the API was back 24 seconds after k3s started.",
+    "found": "Alertmanager's heartbeat stopped, as it should, but the monitor waiting for it had no way to tell anyone: the dead man's switch told nobody.",
+    "fix": "The monitor got a notification channel, and failed heartbeats page too.",
+    "link": "https://smega.eu/blog/dead-mans-switch-told-nobody/"
+  },
+  {
+    "date": "2026-11-19",
+    "scenario": "expired-cert",
+    "title": "An expired certificate: would anything notice?",
+    "result": "finding",
+    "runs": 1,
+    "measured": "Probes against a site with a certificate expired years ago.",
+    "found": "The expiry alerts read the verifying probe, and a verifying probe reports no expiry date at all for a certificate that is already invalid. Only a slow \"TLS failing for 3 hours\" alert would have caught it."
+  },
+  {
+    "date": "2026-11-19",
+    "scenario": "disk-full",
+    "title": "A worker's disk filled to 90%",
+    "result": "pass",
+    "runs": 1,
+    "measured": "Disk pressure was reported 31 seconds later, one pod was evicted and started elsewhere, and no probe failed."
+  },
+  {
+    "date": "2026-11-19",
+    "scenario": "canary-rollback",
+    "title": "A deliberately broken release",
+    "result": "pass",
+    "runs": 1,
+    "measured": "A build that passed CI but rendered an empty page. Flagger's smoke test failed it three times and rolled it back: 0% of the traffic ever reached it. A probe checking the served page every second saw 609 good pages and no broken one.",
+    "found": "The rollback alert carried the wrong namespace label.",
+    "fix": "Fixed; the next release went out normally."
+  },
+  {
+    "date": "2026-11-15",
+    "scenario": "os-upgrade",
+    "title": "Upgrading the OS under live traffic, one Pi at a time",
+    "result": "pass",
+    "runs": 8,
+    "measured": "Debian 12 to 13, then 32-bit to 64-bit, in place on all four Pis: 30-51 minutes each, probes running throughout. Seven of the eight runs lost no request.",
+    "found": "One run lost 4 probes while its node drained. One 64-bit switch removed about a hundred packages, ssh among them, mid-way.",
+    "fix": "A gentler drain that takes the node's gateway out first. The broken node was repaired through a debug pod, and the script guards that step now.",
+    "link": "https://smega.eu/blog/upgrading-a-live-cluster-os-in-place/"
+  },
+  {
+    "date": "2026-11-15",
+    "scenario": "kong-admin-blackhole",
+    "title": "The gateway controller can't reach one gateway",
+    "result": "finding",
+    "runs": 1,
+    "measured": "One gateway's admin port blocked, to test a suspected config push stall seen during node crashes.",
+    "found": "There was no stall: the controller only logs when the config changes. One sync round waits for the dead gateway's timeout, then the others get changes in 1-8 seconds. Nothing to change."
+  },
+  {
+    "date": "2026-11-14",
+    "scenario": "node-crash",
+    "title": "A worker crashes: seven runs until it passed",
+    "result": "fail-then-pass",
+    "runs": 7,
+    "measured": "A worker's k3s killed for 3 minutes, the sites probed from the VPS every second. The first six runs each lost 1-11 requests; the seventh lost none.",
+    "found": "Each run found the next layer: traffic still sent to the dead node's gateway; reused connections to dead pods waiting 60 seconds; the VPS's own reused connections into the crashed node; nginx marking healthy nodes down; and the root cause, traffic through k3s's built-in load balancer being spread over every node's gateway, the dead one included.",
+    "fix": "Gateways as a DaemonSet that only serve their own node, 5-second read timeouts on the small services, nginx never marking a node down, and the VPS connecting straight to the gateway's node port."
+  },
+  {
+    "date": "2026-11-14",
+    "scenario": "pod-kill, drain",
+    "title": "Pods killed without warning, a node drained",
+    "result": "pass",
+    "runs": 2,
+    "measured": "8 public pods killed with no grace period, then the control-plane node drained: no failed probe either time. Before the first fixes the same drain had cost about 75 seconds of outage."
+  }
+]
