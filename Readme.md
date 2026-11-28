@@ -237,6 +237,17 @@ and the 24-hour average over the last week. First reading: about 14 W for
 the whole cluster; the current is about twice what the watts suggest
 ( power factor ~0.5, the USB power supplies draw it in pulses ).
 
+Where the watts go: the plug sees one number, so a measured load prices
+the work. Four cores busy for ten minutes ( one per Pi, 2026-11-28 ) took
+the cluster from 14.4 W to 18.5 W: 1.09 W per busy core at the wall. Each
+namespace's CPU time is priced at that, k3s and the OS get what no
+container used, and the rest is the floor: four idle Pis, the hub, the
+power supplies. The floor is about four fifths of the bill. From these the
+Cluster tab shows a request's energy ( Kong and the public apps, over the
+day's requests ) and the last release's: the extra CPU its canary analysis
+used against the same length of time just before. The builds themselves
+run on GitHub's machines.
+
 ### Alerts that arrive with their diagnostics
 
 Every alert that goes to my phone is followed by a quiet second message
