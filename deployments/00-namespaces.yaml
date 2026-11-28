@@ -10,6 +10,9 @@ metadata:
     # mount host paths or skip seccomp are refused here.
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
+    # Guardrails ( guardrails/ ): resources, readiness probes, a fixed
+    # image tag, non-root; a pod that breaks one is refused.
+    smega.eu/guardrails: enforce
 ---
 apiVersion: v1
 kind: Namespace
@@ -23,3 +26,6 @@ metadata:
     # mount host paths or skip seccomp are refused here.
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
+    # Guardrails ( guardrails/ ): resources, readiness probes, a fixed
+    # image tag, non-root; a pod that breaks one is refused.
+    smega.eu/guardrails: enforce
