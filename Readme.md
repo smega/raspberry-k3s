@@ -332,6 +332,33 @@ It reads node conditions, not Prometheus: on 2026-11-23 the service that
 reported pod states ran on the sick node. Details and the game day:
 [runbooks/NodeAutoCordoned.md](runbooks/NodeAutoCordoned.md).
 
+## When the whole cluster is gone
+
+The status page runs on the cluster it reports on, so a power cut or a
+dead home line took the page with it. Visitors go through a VPS first
+( Cloudflare -> nginx on the VPS -> Tailscale -> Kong on every node ), and
+that VPS now keeps a stand-in:
+
+```
+every minute   status-fallback.py on the VPS asks the nodes for /api/status
+               directly ( not through its own nginx ) and keeps the answer
+no answer      it checks every service itself, through Cloudflare, and
+               writes a static page: what the VPS sees now, and the last
+               state the cluster reported
+nginx          502/503/504 from the cluster -> that page, as a 503 with
+               X-Status-Fallback: 1; it reloads every minute and is the
+               real page again as soon as the cluster answers
+```
+
+It stays a 503 on purpose: the outside probe, the browser check and search
+engines still see an outage. The VPS side is in Puppet
+( puppet-production, `sm_manage::k3s` ), not here.
+
+Game day 2026-11-28 ( every packet from the VPS to the nodes dropped for
+3 minutes ): the stand-in after 12 s, the VPS's own checks on it after
+84 s ( 1 down, 5 up: the dashboard runs on the cluster ), no request that
+got neither page, the real page back 1 s after the packets flowed again.
+
 ## Logs and traces
 
 `observability/` (Flux, `clusters/home/observability.yaml`):
