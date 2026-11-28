@@ -243,6 +243,9 @@ spec:
             runAsNonRoot: true
             runAsUser: 10001
             runAsGroup: 10001
+            # The key's group, so the run can read it ( timeline.go copies
+            # it to 0600 for ssh ).
+            fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
           containers:
@@ -291,7 +294,7 @@ spec:
               secret:
                 secretName: incident-drafts-key
                 optional: true
-                defaultMode: 0400
+                defaultMode: 0440
             - name: tmp
               emptyDir:
                 sizeLimit: 64Mi

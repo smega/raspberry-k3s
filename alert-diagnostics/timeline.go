@@ -429,7 +429,7 @@ func git(ctx context.Context, dir string, args ...string) error {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"HOME=/tmp",
-		"GIT_SSH_COMMAND=ssh -i /etc/drafts-key/identity -o UserKnownHostsFile=/etc/drafts-key/known_hosts -o StrictHostKeyChecking=yes",
+		"GIT_SSH_COMMAND=ssh -i "+keyCopy+" -o UserKnownHostsFile=/etc/drafts-key/known_hosts -o StrictHostKeyChecking=yes",
 		"GIT_AUTHOR_NAME=alert-diagnostics", "GIT_AUTHOR_EMAIL=alert-diagnostics@smega.eu",
 		"GIT_COMMITTER_NAME=alert-diagnostics", "GIT_COMMITTER_EMAIL=alert-diagnostics@smega.eu")
 	out, err := cmd.CombinedOutput()
@@ -439,7 +439,18 @@ func git(ctx context.Context, dir string, args ...string) error {
 	return nil
 }
 
+// The Secret is mounted group-readable ( fsGroup ), and ssh refuses a key
+// anyone but its owner can read: a private copy, 0600, for the run.
+var keyCopy = filepath.Join(os.TempDir(), "drafts-identity")
+
 func cloneDrafts(ctx context.Context, repo string) (string, error) {
+	key, err := os.ReadFile("/etc/drafts-key/identity")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(keyCopy, key, 0o600); err != nil {
+		return "", err
+	}
 	dir, err := os.MkdirTemp("", "drafts")
 	if err != nil {
 		return "", err
