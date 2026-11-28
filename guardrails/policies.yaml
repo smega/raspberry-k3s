@@ -1,0 +1,234 @@
+# Guardrails in the API server itself: ValidatingAdmissionPolicy ( CEL ),
+# no controller to run, no webhook to be down, 0 MB of memory. Four rules
+# for every pod:
+#
+#   resources     memory request and limit, CPU request on every container
+#   probes        a readiness probe on every container of a long-running
+#                 pod ( ReplicaSet, StatefulSet, DaemonSet ); Jobs need none
+#   image-tag     a tag that isn't "latest", or a digest
+#   non-root      runAsNonRoot, for the pod or for every container
+#
+# Two bindings each. Namespaces labelled smega.eu/guardrails=enforce: Deny.
+# Everywhere else but kube-system: Warn and Audit, so a violation shows in
+# kubectl, in Flux's apply and in apiserver_validating_admission_policy_check_total
+# ( enforcement_action="warn" ), and nothing is refused. The 2026-11-28
+# audit of every running pod is in guardrails/README.md; tools/guardrails-audit.sh
+# runs it again.
+#
+# failurePolicy Fail: a rule that can't be evaluated counts as broken.
+# k3s 1.37's type check warns that requests and limits are undefined on a
+# container's resources ( status.typeChecking of guardrail-resources ); the
+# evaluation itself reads them right, the audit shows it.
+---
+# every container sets a memory request and limit and a CPU request
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: guardrail-resources
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) && has(c.resources.limits) &&
+          'memory' in c.resources.requests && 'cpu' in c.resources.requests &&
+          'memory' in c.resources.limits)
+      messageExpression: >-
+        'containers without a memory request and limit and a CPU request: ' +
+        object.spec.containers.filter(c,
+          !(has(c.resources) && has(c.resources.requests) && has(c.resources.limits) &&
+            'memory' in c.resources.requests && 'cpu' in c.resources.requests &&
+            'memory' in c.resources.limits)).map(c, c.name).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-resources-enforce
+spec:
+  policyName: guardrail-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        smega.eu/guardrails: enforce
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-resources-audit
+spec:
+  policyName: guardrail-resources
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: smega.eu/guardrails
+          operator: NotIn
+          values: [enforce]
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]
+---
+# long-running pods have a readiness probe on every container
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: guardrail-probes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  # Only pods that are meant to keep running: Jobs end, a probe means
+  # nothing there.
+  matchConditions:
+    - name: long-running
+      expression: >-
+        has(object.metadata.ownerReferences) &&
+        object.metadata.ownerReferences.exists(o, o.kind in ['ReplicaSet', 'StatefulSet', 'DaemonSet'])
+  validations:
+    - expression: object.spec.containers.all(c, has(c.readinessProbe))
+      messageExpression: >-
+        'containers without a readiness probe: ' +
+        object.spec.containers.filter(c, !has(c.readinessProbe)).map(c, c.name).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-probes-enforce
+spec:
+  policyName: guardrail-probes
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        smega.eu/guardrails: enforce
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-probes-audit
+spec:
+  policyName: guardrail-probes
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: smega.eu/guardrails
+          operator: NotIn
+          values: [enforce]
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]
+---
+# every image has a tag that isn't latest, or a digest
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: guardrail-image-tag
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, c.image.contains('@sha256:') ||
+          (c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') && !c.image.endsWith(':latest'))) &&
+        (!has(object.spec.initContainers) || object.spec.initContainers.all(c, c.image.contains('@sha256:') ||
+          (c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') && !c.image.endsWith(':latest'))))
+      messageExpression: >-
+        'images without a fixed tag or digest: ' +
+        object.spec.containers.filter(c, !(c.image.contains('@sha256:') ||
+          (c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') && !c.image.endsWith(':latest')))).map(c, c.image).join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-image-tag-enforce
+spec:
+  policyName: guardrail-image-tag
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        smega.eu/guardrails: enforce
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-image-tag-audit
+spec:
+  policyName: guardrail-image-tag
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: smega.eu/guardrails
+          operator: NotIn
+          values: [enforce]
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]
+---
+# the pod or every container sets runAsNonRoot
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: guardrail-non-root
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        (has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot) &&
+         object.spec.securityContext.runAsNonRoot) ||
+        object.spec.containers.all(c, has(c.securityContext) && has(c.securityContext.runAsNonRoot) &&
+          c.securityContext.runAsNonRoot)
+      message: runAsNonRoot is not set for the pod or for every container
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-non-root-enforce
+spec:
+  policyName: guardrail-non-root
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        smega.eu/guardrails: enforce
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: guardrail-non-root-audit
+spec:
+  policyName: guardrail-non-root
+  validationActions: [Warn, Audit]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: smega.eu/guardrails
+          operator: NotIn
+          values: [enforce]
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system]

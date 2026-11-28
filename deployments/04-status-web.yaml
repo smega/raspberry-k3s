@@ -57,6 +57,13 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
+          # Not in the Service's endpoints until it answers ( guardrails/ ).
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+            failureThreshold: 3
           # Runtime text (incident log) from content/ via Flux. A directory
           # mount, not subPath: only then does the kubelet update the files
           # in place when the ConfigMap changes.

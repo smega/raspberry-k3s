@@ -67,6 +67,13 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          # Not in the Service's endpoints until it answers ( guardrails/ ).
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
           env:
             - name: MONGO_URI
               valueFrom:
@@ -175,6 +182,13 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
+          # Not in the Service's endpoints until it answers ( guardrails/ ).
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+            failureThreshold: 3
           # Keep serving for 10s after SIGTERM: Kong only drops this pod
           # from its upstream once the controller has seen the endpoint go,
           # and until then it still sends requests here.

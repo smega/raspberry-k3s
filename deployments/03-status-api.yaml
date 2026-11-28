@@ -66,6 +66,13 @@ spec:
             # /metrics for the SLO alerts; no HTTPRoute points here.
             - name: metrics
               containerPort: 9100
+          # Not in the Service's endpoints until it answers ( guardrails/ ).
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
           volumeMounts:
             - name: status-data
               mountPath: /data

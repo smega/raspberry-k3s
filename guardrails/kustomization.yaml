@@ -1,0 +1,6 @@
+# Admission guardrails ( policies.yaml ). Applied by Flux
+# ( clusters/home/guardrails.yaml ).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - policies.yaml
