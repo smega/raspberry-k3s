@@ -273,6 +273,20 @@ phone        messages that actually arrived ( after grouping and
 Whether an alert needed action is the part no query knows; the report is
 the list to go through with that question.
 
+### Postmortems that start themselves
+
+Fifteen minutes after a critical alert is over, a CronJob
+( `incident-timeline`, the same image ) writes the timeline of a
+postmortem draft: from two hours before to half an hour after, every alert
+that fired and resolved, cordons and NotReady nodes, what the status
+checker saw down, rollouts ( new ReplicaSets ), pod restarts and the
+commits to this repo. All from Prometheus and the GitHub API: Kubernetes
+events are gone after an hour, usually before anyone writes anything.
+
+The draft goes to the private repo, because it has exact times. The
+summary, the cause and the actions are still mine to write; the reviewed
+version lands in [postmortems/](postmortems/).
+
 ### Pull request previews
 
 A pull request labelled `preview` that changes `frontend/` gets its own

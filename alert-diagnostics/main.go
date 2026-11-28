@@ -55,6 +55,7 @@ type server struct {
 	loki *httpJSON
 	ntfy *ntfyClient
 	sent *counter
+	web  *http.Client
 
 	mu   sync.Mutex
 	done map[string]time.Time
@@ -128,9 +129,19 @@ func main() {
 		loki: &httpJSON{base: strings.TrimRight(os.Getenv("LOKI_URL"), "/"), http: httpc},
 		ntfy: &ntfyClient{topic: topic, http: httpc},
 		sent: &counter{n: map[notifyKey]uint64{}},
+		web:  &http.Client{Timeout: 15 * time.Second},
 		done: map[string]time.Time{},
 	}
 
+	// alert-diagnostics timeline: postmortem drafts ( a CronJob ).
+	if len(os.Args) > 1 && os.Args[1] == "timeline" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := s.timelines(ctx, time.Now()); err != nil {
+			log.Fatalf("timeline: %v", err)
+		}
+		return
+	}
 	// alert-diagnostics audit: the weekly report, once ( a CronJob ).
 	if len(os.Args) > 1 && os.Args[1] == "audit" {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

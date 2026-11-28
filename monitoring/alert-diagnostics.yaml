@@ -208,3 +208,89 @@ spec:
                 items:
                   - key: ntfy-warning-url
                     path: ntfy-warning-url
+---
+# Postmortem drafts ( ../alert-diagnostics/timeline.go ): every 30 minutes,
+# for each critical alert that has been over for 15 minutes, a timeline of
+# alerts, cordons, NotReady nodes, status checker outages, rollouts,
+# restarts and commits around it. Pushed to the private repo, which takes
+# drafts with exact times; the public postmortems/ get a reviewed version.
+# Without DRAFTS_REPO the draft only goes to the job's log.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: incident-timeline
+  namespace: monitoring
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: incident-timeline
+        spec:
+          restartPolicy: Never
+          serviceAccountName: alert-diagnostics
+          imagePullSecrets:
+            - name: zot-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: timeline
+              image: registry.smdoes.eu/raspberry/alert-diagnostics:main-1795889269-a1b7b76 # {"$imagepolicy": "flux-system:alert-diagnostics"}
+              command: [/app/alert-diagnostics, timeline]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+                readOnlyRootFilesystem: true
+              env:
+                - name: NTFY_URL_FILE
+                  value: /etc/ntfy/ntfy-warning-url
+                - name: PROMETHEUS_URL
+                  value: http://grafana-kube-prometheus-st-prometheus.monitoring.svc:9090
+                - name: DRAFTS_REPO
+                  value: ""
+                - name: TMPDIR
+                  value: /tmp
+              volumeMounts:
+                - name: ntfy
+                  mountPath: /etc/ntfy
+                  readOnly: true
+                - name: drafts-key
+                  mountPath: /etc/drafts-key
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 128Mi
+          volumes:
+            - name: ntfy
+              secret:
+                secretName: alertmanager-notify
+                items:
+                  - key: ntfy-warning-url
+                    path: ntfy-warning-url
+            # The private repo's deploy key ( write, that repo only ).
+            - name: drafts-key
+              secret:
+                secretName: incident-drafts-key
+                optional: true
+                defaultMode: 0400
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

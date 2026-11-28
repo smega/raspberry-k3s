@@ -9,7 +9,8 @@ FROM alpine:3.24
 # Changes daily ( build-image.yml ), so this layer isn't served stale
 # from the build cache.
 ARG APK_DAY
-RUN apk upgrade --no-cache && adduser -D -u 10001 appuser
+# git and ssh: the timeline CronJob pushes postmortem drafts ( timeline.go ).
+RUN apk upgrade --no-cache && apk add --no-cache git openssh-client && adduser -D -u 10001 appuser
 USER appuser
 WORKDIR /app
 
