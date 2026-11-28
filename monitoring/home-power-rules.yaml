@@ -26,3 +26,33 @@ spec:
         # A month at the last day's average draw.
         - record: cluster:energy_kwh:30d_projected
           expr: avg_over_time(cluster:power_watts[24h]) * 24 * 30 / 1000
+        # Where the watts go. The plug sees one number for the cluster, so
+        # the work is priced by CPU time: a measured load says what a busy
+        # core adds at the wall ( below ), and what CPU time doesn't explain
+        # is the floor: idle Pis, the USB hub, the power supplies' losses.
+        # The fit over normal days explains little ( r2 0.24 on 30-minute
+        # averages ): the cluster is never idle and barely ever busy, so
+        # the load was made on purpose.
+        #
+        # Measured 2026-11-28: four cores busy ( one per node ) for ten
+        # minutes, against the ten minutes before and after
+        # ( infra projects/raspberry-k3s/energy/ ): 14.4 W -> 18.5 W
+        # for 3.8 more busy cores, 1.09 W each at the wall.
+        - record: cluster:watts_per_busy_core
+          expr: vector(1.09)
+        - record: namespace:power_watts:cpu
+          expr: >-
+            scalar(cluster:watts_per_busy_core)
+              * sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))
+        - record: cluster:power_watts:floor
+          expr: >-
+            cluster:power_watts
+              - scalar(cluster:watts_per_busy_core) * sum(rate(node_cpu_seconds_total{mode!~"idle|iowait|steal"}[5m]))
+        # The CPU time that isn't any container's: k3s itself ( the API
+        # server and the datastore on kube-master, the agents ), containerd,
+        # the OS.
+        - record: cluster:power_watts:system
+          expr: >-
+            scalar(cluster:watts_per_busy_core) * (
+              sum(rate(node_cpu_seconds_total{mode!~"idle|iowait|steal"}[5m]))
+              - sum(rate(container_cpu_usage_seconds_total{container!=""}[5m])))

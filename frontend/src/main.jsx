@@ -1233,7 +1233,72 @@ function PowerSection({ apiBase }) {
           factor of about 0.5 ); the bill counts the watts.
         </p>
       </Card>
+      {w.floorWatts != null && <WattsBreakdown w={w} />}
     </section>
+  )
+}
+
+// Where the watts go: the plug sees one number, so the CPU time each
+// namespace used is priced at the measured watts per busy core, and what
+// CPU doesn't explain is the floor ( monitoring/home-power-rules.yaml ).
+function WattsBreakdown({ w }) {
+  const joules = (j) => (j >= 1 ? `${j.toFixed(1)} J` : `${(j * 1000).toFixed(0)} mJ`)
+  const row = { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '13px', padding: '4px 0', borderBottom: `1px solid ${BORDER}` }
+  return (
+    <div style={{ marginTop: '16px' }}>
+      <Card>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px' }}>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <StatTile
+              label="Standing still"
+              value={`${w.floorWatts.toFixed(1)} W`}
+              detail={w.cpuWatts != null ? `of the average; the work itself ${w.cpuWatts.toFixed(1)} W` : 'the floor, 24 h average'}
+            />
+          </div>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <StatTile
+              label="A request"
+              value={w.joulesPerRequest != null ? joules(w.joulesPerRequest) : '-'}
+              detail={
+                w.joulesPerRequestAllIn != null
+                  ? `${joules(w.joulesPerRequestAllIn)} with the floor shared out, ${Math.round(w.requests24h).toLocaleString('en-GB')} requests a day`
+                  : 'Kong and the public apps'
+              }
+            />
+          </div>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <StatTile
+              label="The last release"
+              value={w.lastRelease ? joules(w.lastRelease.joules) : '-'}
+              detail={
+                w.lastRelease
+                  ? `extra, over its ${Math.round(w.lastRelease.seconds / 60)} min canary analysis`
+                  : 'no release in the last week'
+              }
+            />
+          </div>
+        </div>
+        {w.byNamespace && w.byNamespace.length > 0 && (
+          <div style={{ marginTop: '20px', maxWidth: '420px' }}>
+            <div style={{ fontSize: '12px', color: INK_MUTED, marginBottom: '6px' }}>Work by namespace, 24 h average</div>
+            {w.byNamespace.map((n) => (
+              <div key={n.namespace} style={row}>
+                <span style={{ color: INK_PRIMARY, overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.namespace}</span>
+                <span style={{ color: INK_SECONDARY, fontVariantNumeric: 'tabular-nums' }}>{(n.watts * 1000).toFixed(0)} mW</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p style={{ margin: '16px 0 0', fontSize: '13px', color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '720px' }}>
+          The plug can't say who used what. A measured load ( four cores busy for ten minutes ) says what a busy
+          core adds at the wall; each namespace's CPU time is priced at that, and what CPU doesn't explain is the
+          floor: four idle Pis, the USB hub and the power supplies' losses. Most of the bill is standing still. A
+          request's own share is Kong's and the public apps' energy over the day's requests; the release is the
+          extra CPU its canary analysis used, against the same length of time just before it. The builds run on
+          GitHub's machines, not here.
+        </p>
+      </Card>
+    </div>
   )
 }
 

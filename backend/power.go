@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -39,6 +41,22 @@ const (
 	powerDayStep  = 5 * time.Minute
 	powerWeek     = 7 * 24 * time.Hour
 	powerWeekStep = time.Hour
+
+	// Where the watts go ( monitoring/home-power-rules.yaml ): the plug
+	// can't tell who used what, so the draw is split by CPU time at the
+	// measured watts per busy core; what CPU doesn't explain is the floor.
+	powerFloor24h = `avg_over_time(cluster:power_watts:floor[24h])`
+	powerByNS24h  = `topk(6, avg_over_time(namespace:power_watts:cpu[24h]))`
+	powerSys24h   = `avg_over_time(cluster:power_watts:system[24h])`
+	powerCPU24h   = `sum(avg_over_time(namespace:power_watts:cpu[24h])) + avg_over_time(cluster:power_watts:system[24h])`
+	// The public traffic's share: Kong and the two public apps, over the
+	// requests Kong served in the same day.
+	powerReqWork = `sum(avg_over_time(namespace:power_watts:cpu{namespace=~"kong|public-demo|public-dashboard"}[24h])) * 86400`
+	powerReqAll  = `avg_over_time(cluster:power_watts[24h]) * 86400`
+	powerReqs24h = `sum(increase(kong_http_requests_total[24h]))`
+	// A release: the CPU seconds the canary namespace and Flagger used
+	// while it ran, minus the same length of time just before it.
+	releaseCPU = `scalar(cluster:watts_per_busy_core) * sum(increase(container_cpu_usage_seconds_total{container!="",namespace=~"public-demo|flagger-system"}[%ds] @ %d))`
 )
 
 type powerInfo struct {
@@ -53,9 +71,79 @@ type powerInfo struct {
 	CurrentA    *float64 `json:"currentA"`
 	PowerFactor *float64 `json:"powerFactor"`
 
+	FloorWatts      *float64      `json:"floorWatts"`
+	CPUWatts        *float64      `json:"cpuWatts"`
+	ByNamespace     []namespaceW  `json:"byNamespace"`
+	JoulesPerReq    *float64      `json:"joulesPerRequest"`
+	JoulesPerReqAll *float64      `json:"joulesPerRequestAllIn"`
+	Requests24h     *float64      `json:"requests24h"`
+	LastRelease     *releasePower `json:"lastRelease"`
+
 	WattsHistory   []point `json:"wattsHistory"`
 	AvgHistory     []point `json:"avgHistory"`
 	CurrentHistory []point `json:"currentHistory"`
+}
+
+type namespaceW struct {
+	Namespace string  `json:"namespace"`
+	Watts     float64 `json:"watts"`
+}
+
+type releasePower struct {
+	StartedAt int64   `json:"startedAt"`
+	Seconds   int64   `json:"seconds"`
+	Joules    float64 `json:"joules"`
+}
+
+// breakdown fills in where the watts go. Each part is optional: the rules
+// need a day of data, and the page shows what there is.
+func (p *promClient) breakdown(ctx context.Context, info *powerInfo) {
+	info.FloorWatts = roundPtr(p.scalar(ctx, powerFloor24h), round1)
+	info.CPUWatts = roundPtr(p.scalar(ctx, powerCPU24h), round1)
+	if res, err := p.query(ctx, powerByNS24h); err == nil {
+		for _, s := range res {
+			if v, ok := sampleValue(s.Value); ok {
+				info.ByNamespace = append(info.ByNamespace, namespaceW{s.Metric["namespace"], round3(v)})
+			}
+		}
+		if v := p.scalar(ctx, powerSys24h); v != nil {
+			info.ByNamespace = append(info.ByNamespace, namespaceW{"( k3s and the OS )", round3(*v)})
+		}
+		sort.Slice(info.ByNamespace, func(i, j int) bool { return info.ByNamespace[i].Watts > info.ByNamespace[j].Watts })
+	}
+	reqs := p.scalar(ctx, powerReqs24h)
+	if reqs != nil && *reqs >= 1 {
+		r := float64(int64(*reqs + 0.5))
+		info.Requests24h = &r
+		if work := p.scalar(ctx, powerReqWork); work != nil {
+			v := round3(*work / *reqs)
+			info.JoulesPerReq = &v
+		}
+		if all := p.scalar(ctx, powerReqAll); all != nil {
+			v := round1(*all / *reqs)
+			info.JoulesPerReqAll = &v
+		}
+	}
+	if rel, err := p.release(ctx); err == nil && rel.StartedAt != nil && rel.FinishedAt != nil {
+		d := *rel.FinishedAt - *rel.StartedAt
+		during := p.scalar(ctx, fmt.Sprintf(releaseCPU, d, *rel.FinishedAt))
+		before := p.scalar(ctx, fmt.Sprintf(releaseCPU, d, *rel.StartedAt))
+		if d > 0 && during != nil && before != nil {
+			j := *during - *before
+			if j < 0 {
+				j = 0
+			}
+			info.LastRelease = &releasePower{StartedAt: *rel.StartedAt, Seconds: d, Joules: round1(j)}
+		}
+	}
+}
+
+func roundPtr(v *float64, round func(float64) float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	r := round(*v)
+	return &r
 }
 
 func (p *promClient) power(ctx context.Context) (*powerInfo, error) {
@@ -82,6 +170,7 @@ func (p *promClient) power(ctx context.Context) (*powerInfo, error) {
 	}
 	info.CurrentA = p.scalar(ctx, powerCurrent)
 	info.PowerFactor = p.scalar(ctx, powerFactor)
+	p.breakdown(ctx, info)
 
 	end := time.Now()
 	info.WattsHistory = p.series(ctx, powerNow, end, historyWindow, powerDayStep, round1)
