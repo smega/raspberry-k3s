@@ -83,7 +83,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: remediator
-          image: registry.smdoes.eu/raspberry/node-remediator:main-1795857505-6344243 # {"$imagepolicy": "flux-system:node-remediator"}
+          image: registry.smdoes.eu/raspberry/node-remediator:main-1795982215-164d7a5 # {"$imagepolicy": "flux-system:node-remediator"}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
