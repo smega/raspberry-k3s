@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-11-29",
+    "scenario": "overload",
+    "title": "One client asks for far more than the cluster serves",
+    "result": "fail-then-pass",
+    "runs": 2,
+    "measured": "800 requests a second to the status API from one client for a minute, about twice what it serves comfortably, while a visitor loaded the page and its API through Cloudflare once a second. Before: the client got nearly all its answers, the API pods hit their CPU, and the visitor's p95 went from 0.4 s to 1.4 s. After: the client got 41,345 fast 429s and 6,656 answers, the pods stayed at 0.06 cores, and the visitor's p95 was 0.38 s, as on a quiet day.",
+    "found": "Nothing stopped one client from using up the capacity everyone shares, and Kong couldn't tell clients apart: every request reaches it from the VPS.",
+    "fix": "The VPS's nginx passes the real client address on in a header a client can't set, and Kong limits each client to about 100 requests a second."
+  },
+  {
     "date": "2026-11-28",
     "scenario": "cluster-unreachable",
     "title": "The whole cluster unreachable from the VPS",

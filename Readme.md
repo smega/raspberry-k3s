@@ -385,6 +385,27 @@ incident log ). 13 scenarios and 29 runs so far; the node crash alone took
 seven runs to pass, each finding the next layer. The scripts and the raw
 results, with exact times, are in my private infra repo.
 
+## One client can't take it down for everyone
+
+Every request reaches Kong from the VPS, so Kong saw one client. The
+VPS's nginx now passes the real address ( from Cloudflare ) in
+`X-Client-IP`, which it sets itself, and a global Kong plugin limits each
+client to about 100 requests a second ( `kong/rate-limit.yaml` ).
+
+Game day 2026-11-29, one client at 800 requests a second on the status API
+for a minute, a visitor loading the page through Cloudflare every second:
+
+```
+                 client                       API pods    visitor p95
+before           nearly all answered,         0.47 cores  1.4 s
+                 p95 2.1 s
+after            41,345 x 429 in 171 ms,      0.06 cores  0.38 s
+                 6,656 answered
+```
+
+The visitor's normal p95 is about 0.4 s: after the limit, the flood didn't
+show at all.
+
 ## Sick nodes drain themselves
 
 Twice a slow SD card left a Pi Ready and useless ( incident log,
