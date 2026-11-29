@@ -48,7 +48,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: registry.smdoes.eu/raspberry/status-web:main-1795946956-4c603aa # {"$imagepolicy": "flux-system:status-web"}
+          image: registry.smdoes.eu/raspberry/status-web:main-1795947083-85aa8ca # {"$imagepolicy": "flux-system:status-web"}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
