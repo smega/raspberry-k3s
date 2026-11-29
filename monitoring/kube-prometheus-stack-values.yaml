@@ -177,7 +177,9 @@ alertmanager:
       limits:
         memory: 128Mi
     podAntiAffinityTopologyKey: kubernetes.io/hostname
-    # Secret alertmanager-notify (created by hand, never in git), mounted at
+    # Secret alertmanager-notify ( SOPS in raspberry-k3s-private,
+    # secrets/monitoring-alertmanager-notify.yaml, applied by Flux: a key
+    # added by hand is gone at the next reconcile ), mounted at
     # /etc/alertmanager/secrets/alertmanager-notify/:
     #   ntfy-critical-url     - https://ntfy.sh/<topic>?template=yes&title=...&message=...&priority=high&tags=rotating_light
     #   ntfy-warning-url      - https://ntfy.sh/<topic>?template=yes&title=...&message=...&tags=warning
