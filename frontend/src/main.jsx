@@ -316,6 +316,20 @@ function NodeCard({ n }) {
         </div>
       )}
 
+      {(n.diskFullDays != null || n.memLowDays != null) && (
+        <div
+          title="At the rate of the last week. The kubelet deletes unused images from 85% disk, so reaching 90% means the cleanup can't keep up."
+          style={{ fontSize: '12px', color: INK_MUTED, margin: '4px 0 0' }}
+        >
+          {[
+            n.diskFullDays != null && n.diskFullDays < 365 && `disk 90% in ~${n.diskFullDays} days`,
+            n.memLowDays != null && n.memLowDays < 365 && `memory under 10% in ~${n.memLowDays} days`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      )}
+
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '12px', color: INK_MUTED, margin: '4px 0 14px' }}>
         <span>
           Load {n.load1 != null ? n.load1.toFixed(2) : '-'}

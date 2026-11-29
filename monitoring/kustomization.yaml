@@ -16,6 +16,7 @@ resources:
   - dashboard-status-api-requests.yaml
   - dashboard-slo-overview.yaml
   - node-disk-rules.yaml
+  - capacity-rules.yaml
   - alert-diagnostics.yaml
   - network-policies.yaml
 configMapGenerator:

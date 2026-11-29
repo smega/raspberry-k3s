@@ -314,6 +314,17 @@ restore test took to bring the newest backup up ( 8 s ), and the 9.6
 minutes a rebuild from git took on 2026-11-18. Everything else is in git;
 metrics and logs aren't backed up, by choice.
 
+### Capacity, forecast
+
+Like the SD card wear forecast: at last week's rate, days until a node's
+root disk is 90% full or its free memory under 10%
+( `monitoring/capacity-rules.yaml` ), on the Cluster tab under each node
+and an alert at three weeks. The kubelet deletes unused images from 85%,
+so a disk heading for 90% means the cleanup can't keep up. The USB stick
+Prometheus writes to grows until its 30-day retention is reached, so it
+gets no forecast before that. First reading: the workers' disks at 42-53
+days, memory flat.
+
 ### How many of my alerts were real?
 
 Every Monday morning the same image runs as a CronJob ( `alert-audit` )

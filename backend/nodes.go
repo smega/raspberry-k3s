@@ -66,9 +66,14 @@ type nodeStats struct {
 	SDCardFullWrites    *float64 `json:"sdCardFullWrites"`
 	SDCardSyncWriteMs   *float64 `json:"sdCardSyncWriteMs"`
 	SDCardWearLimitDays *float64 `json:"sdCardWearLimitDays"`
-	TempHistory         []point  `json:"tempHistory"`
-	CPUHistory          []point  `json:"cpuHistory"`
-	MemHistory          []point  `json:"memHistory"`
+	// Capacity forecast at last week's rate ( monitoring/capacity-rules.yaml ):
+	// days until the root disk is 90% full, until free memory is under
+	// 10%. Absent when it isn't shrinking.
+	DiskFullDays *float64 `json:"diskFullDays"`
+	MemLowDays   *float64 `json:"memLowDays"`
+	TempHistory  []point  `json:"tempHistory"`
+	CPUHistory   []point  `json:"cpuHistory"`
+	MemHistory   []point  `json:"memHistory"`
 }
 
 // clusterInfo is the cluster-wide summary. Versions are cut to major.minor:
@@ -315,6 +320,8 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 	sdWrites := byNode(`max by (node) (sd_card:full_writes)`)
 	sdSync := byNode(`max by (node) (sd_card_probe_sync_write_seconds)`)
 	sdWearDays := byNode(`sd_card:days_until_wear_limit`)
+	diskDays := byNode(`min by (node) (node:disk_days_until_90pct{mountpoint="/"})`)
+	memDays := byNode(`min by (node) (node:memory_days_until_10pct)`)
 	sdMade := map[string]string{}
 	if res, err := p.query(ctx, `max by (node, manufactured) (sd_card_info)`); err == nil {
 		for _, s := range res {
@@ -416,6 +423,14 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 		if v, ok := sdSync[name]; ok {
 			r := round1(v * 1000)
 			n.SDCardSyncWriteMs = &r
+		}
+		if v, ok := diskDays[name]; ok {
+			r := float64(int64(v + 0.5))
+			n.DiskFullDays = &r
+		}
+		if v, ok := memDays[name]; ok {
+			r := float64(int64(v + 0.5))
+			n.MemLowDays = &r
 		}
 		if v, ok := sdWearDays[name]; ok {
 			r := float64(int64(v + 0.5))

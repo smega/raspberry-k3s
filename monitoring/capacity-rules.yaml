@@ -1,0 +1,61 @@
+# Capacity forecast: at the last week's rate, how many days until a node's
+# disk is 90% full or its available memory under 10%. Like the SD card
+# wear forecast ( sd-card-health.yaml ), an alert ahead of time instead of
+# one when it's already full.
+#
+# Read with care ( 2026-11-29 ):
+#   - root disks shrink 100-300 MB a day ( images, logs ). The kubelet
+#     deletes unused images from 85%, so a disk that heads for 90% says the
+#     cleanup can't keep up, not that it will fill.
+#   - /mnt/prometheus ( the USB stick ) grows until the 30-day retention
+#     is reached, then stays flat: no forecast for it before 30 days of
+#     data, or it would alarm for nothing.
+#   - memory has no trend on any node; kube-master lives at ~18% free.
+#
+# Per node ( nodename from node_uname_info, as "node" like the rest of the
+# status page's queries ).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: capacity
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  groups:
+    - name: capacity
+      interval: 5m
+      rules:
+        - record: node:disk_days_until_90pct
+          expr: >-
+            label_replace(
+              (
+                (node_filesystem_avail_bytes{fstype="ext4",mountpoint="/"} - 0.1 * node_filesystem_size_bytes{fstype="ext4",mountpoint="/"})
+                  / -(deriv(node_filesystem_avail_bytes{fstype="ext4",mountpoint="/"}[7d]) * 86400 < 0)
+                or
+                (
+                  (node_filesystem_avail_bytes{fstype="ext4",mountpoint="/mnt/prometheus"} - 0.1 * node_filesystem_size_bytes{fstype="ext4",mountpoint="/mnt/prometheus"})
+                    / -(deriv(node_filesystem_avail_bytes{fstype="ext4",mountpoint="/mnt/prometheus"}[7d]) * 86400 < 0)
+                  and on () (time() - min(prometheus_tsdb_lowest_timestamp_seconds) > 30 * 86400)
+                )
+              ) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info),
+              "node", "$1", "nodename", "(.*)")
+        - record: node:memory_days_until_10pct
+          expr: >-
+            label_replace(
+              (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
+                / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[7d:1h]) * 86400 < 0)
+              * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info),
+              "node", "$1", "nodename", "(.*)")
+        - alert: CapacityRunningOut
+          expr: >-
+            min by (node, mountpoint) (node:disk_days_until_90pct) < 21
+            or min by (node) (node:memory_days_until_10pct) < 21
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/CapacityRunningOut.md
+            summary: "{{ $labels.node }}{{ with $labels.mountpoint }} {{ . }}{{ end }}: about {{ $value | printf \"%.0f\" }} days left at last week's rate"
+            description: >-
+              At the rate of the last week, this node's disk reaches 90% or its free memory drops under 10% within three weeks. Not urgent today; find what grows before it is.

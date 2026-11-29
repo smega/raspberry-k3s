@@ -48,6 +48,7 @@ webhook, so the alert itself never waits for it or depends on it.
 | [SDCardWearHigh](SDCardSlowing.md) | warning | `monitoring/sd-card-health.yaml` |
 | [SDCardWearForecast](SDCardSlowing.md) | warning | `monitoring/sd-card-health.yaml` |
 | [UpdateWaitingTooLong](UpdateWaitingTooLong.md) | warning | `monitoring/alert-diagnostics.yaml` |
+| [CapacityRunningOut](CapacityRunningOut.md) | warning | `monitoring/capacity-rules.yaml` |
 | [VersionDriftCheckFailing](UpdateWaitingTooLong.md) | warning | `monitoring/alert-diagnostics.yaml` |
 | [NodeIOWaitHigh](NodeCannotStartContainers.md) | warning | `monitoring/sd-card-health.yaml` |
 | [PodStartSlow](NodeCannotStartContainers.md) | warning | `monitoring/sd-card-health.yaml` |
