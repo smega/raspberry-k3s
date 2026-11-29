@@ -19,6 +19,8 @@ type notifyKey struct{ alertname, severity, receiver string }
 type counter struct {
 	mu sync.Mutex
 	n  map[notifyKey]uint64
+	// More series on the same page ( drift.go ).
+	extra func(*strings.Builder)
 }
 
 // record counts one notification per alert name in it: a group holds one
@@ -60,6 +62,9 @@ func (c *counter) serve(w http.ResponseWriter, _ *http.Request) {
 			escapeLabel(k.alertname), escapeLabel(k.severity), escapeLabel(k.receiver), c.n[k])
 	}
 	c.mu.Unlock()
+	if c.extra != nil {
+		c.extra(&b)
+	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	w.Write([]byte(b.String()))
 }

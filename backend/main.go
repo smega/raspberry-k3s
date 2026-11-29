@@ -11,6 +11,7 @@
 //	/api/power       what the cluster draws from the wall ( a metering plug )
 //	/api/dora        the four DORA metrics
 //	/api/supply-chain the own images running, by digest, and their fixable CVEs
+//	/api/drift       updates not running yet, and how long they've waited
 //
 // and /metrics ( the checker's results ) and /metrics/requests ( request
 // durations with trace exemplars ) on :9100 for Prometheus. Released as a canary
@@ -108,6 +109,7 @@ func main() {
 	traffic := &trafficCache{prom: prom}
 	power := &powerCache{prom: prom}
 	supply := &supplyCache{prom: prom}
+	drift := &driftCache{prom: prom}
 	dora := &doraCache{prom: prom, commits: &commitTimes{http: &http.Client{Timeout: 5 * time.Second, Transport: tracedTransport()}, known: map[string]int64{}}}
 
 	router.GET("/api/nodes", func(c *gin.Context) {
@@ -155,6 +157,16 @@ func main() {
 		if err != nil {
 			log.Printf("could not read the power numbers: %v", err)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "power numbers not available"})
+			return
+		}
+		c.JSON(http.StatusOK, resp)
+	})
+
+	router.GET("/api/drift", func(c *gin.Context) {
+		resp, err := drift.get(c.Request.Context())
+		if err != nil {
+			log.Printf("could not read the version drift: %v", err)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "version drift not available"})
 			return
 		}
 		c.JSON(http.StatusOK, resp)

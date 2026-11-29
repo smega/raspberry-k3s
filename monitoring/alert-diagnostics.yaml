@@ -301,3 +301,39 @@ spec:
             - name: tmp
               emptyDir:
                 sizeLimit: 64Mi
+---
+# How out of date the cluster is ( ../alert-diagnostics/drift.go ).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: version-drift
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  groups:
+    - name: version-drift
+      rules:
+        # Minor and patch updates merge by themselves; what waits is a
+        # major one for me to look at, or a k3s release. A month is long
+        # enough to be a decision, not a backlog.
+        - alert: UpdateWaitingTooLong
+          expr: max by (component, latest) (version_drift_days) > 30
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/UpdateWaitingTooLong.md
+            summary: "{{ $labels.component }} {{ $labels.latest }} has waited {{ $value | printf \"%.0f\" }} days"
+            description: >-
+              A newer version has been available for over a month and isn't running here: an open Renovate pull request, or k3s behind its stable channel. Merge it, or close it with the reason.
+        - alert: VersionDriftCheckFailing
+          expr: max(version_drift_check_success) == 0 or absent(version_drift_check_timestamp_seconds)
+          for: 24h
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/UpdateWaitingTooLong.md
+            summary: "The version drift check hasn't worked for a day"
+            description: >-
+              alert-diagnostics couldn't read GitHub, k3s's release channels or the nodes. kubectl -n monitoring logs deploy/alert-diagnostics | grep drift

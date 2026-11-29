@@ -91,3 +91,24 @@ func TestButtonsFor(t *testing.T) {
 		t.Errorf("node alert: %+v", b)
 	}
 }
+
+func TestParseRenovateTitle(t *testing.T) {
+	cases := map[string][2]string{
+		"Update dependency vite to v8":                                 {"vite", "v8"},
+		"Update Helm release prometheus-blackbox-exporter to v11.21.3": {"prometheus-blackbox-exporter", "v11.21.3"},
+		"Update docker/login-action action to v4.8.0":                  {"docker/login-action", "v4.8.0"},
+		"Update dependency ubuntu to v26":                              {"ubuntu", "v26"},
+	}
+	for title, want := range cases {
+		c, l, ok := parseRenovateTitle(title)
+		if !ok || c != want[0] || l != want[1] {
+			t.Errorf("%q -> %q %q %v", title, c, l, ok)
+		}
+	}
+	if _, _, ok := parseRenovateTitle("Configure Renovate"); ok {
+		t.Error("onboarding PR parsed")
+	}
+	if m := median([]time.Duration{3, 1, 2, 10}); m != 2 {
+		t.Errorf("median = %v", m)
+	}
+}

@@ -1117,6 +1117,57 @@ function DeliverySection({ apiBase }) {
 
 // What visitors actually got, from Kong's per-request metrics, through
 // status-api's /api/traffic: the numbers the traffic SLOs alert on.
+// How out of date the cluster is: every update not running yet and how long
+// it has waited, from status-api's /api/drift ( alert-diagnostics checks
+// Renovate's open pull requests and k3s's stable channel every 6 hours ).
+function DriftSection({ apiBase }) {
+  const [d, setD] = useState(null)
+  useEffect(() => {
+    fetch(`${apiBase}/api/drift`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setD)
+      .catch(() => setD(null))
+  }, [apiBase])
+  if (!d || d.checkedAt == null) return null
+  const days = (v) => (v < 1 ? 'today' : `${Math.round(v)} ${Math.round(v) === 1 ? 'day' : 'days'}`)
+  const oldest = d.waiting.length ? d.waiting[0].days : 0
+  const row = { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '13px', padding: '4px 0', borderBottom: `1px solid ${BORDER}` }
+  return (
+    <section style={{ marginTop: '48px' }}>
+      <h2 style={{ fontSize: '20px', fontWeight: 600, margin: '0 0 16px', color: INK_PRIMARY }}>How out of date</h2>
+      <Card>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px' }}>
+          <StatTile label="Updates waiting" value={d.waiting.length} detail="newer versions not running here yet" />
+          <StatTile label="Oldest" value={d.waiting.length ? days(oldest) : '-'} detail="alert after 30 days" />
+          <StatTile
+            label="Merged updates waited"
+            value={d.leadTimeDays != null ? days(d.leadTimeDays) : '-'}
+            detail={d.leadTimeMerged != null ? `median of ${d.leadTimeMerged}, last 30 days` : 'last 30 days'}
+          />
+        </div>
+        {d.waiting.length > 0 && (
+          <div style={{ marginTop: '20px', maxWidth: '520px' }}>
+            {d.waiting.map((u) => (
+              <div key={`${u.component}-${u.latest}`} style={row}>
+                <span style={{ color: INK_PRIMARY, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {u.component} {u.current ? `${u.current} → ` : ''}
+                  {u.latest}
+                </span>
+                <span style={{ color: INK_SECONDARY, whiteSpace: 'nowrap' }}>{days(u.days)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p style={{ margin: '16px 0 0', fontSize: '13px', color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '720px' }}>
+          Renovate opens a pull request for every newer chart, image, library and CI action, and merges the minor and
+          patch ones itself once the checks pass. What waits here is mostly a major version for me to read first, or a
+          k3s release behind its stable channel. Checked every 6 hours.
+        </p>
+      </Card>
+    </section>
+  )
+}
+
 function TrafficSection({ apiBase }) {
   const [t, setT] = useState(null)
 
@@ -1983,6 +2034,7 @@ function ClusterView({ apiBase }) {
       <h1 style={{ fontSize: '28px', fontWeight: 600, margin: '0 0 10px', color: INK_PRIMARY }}>Raspberry Pi cluster</h1>
       <NodesSection apiBase={apiBase} />
       <DeliverySection apiBase={apiBase} />
+      <DriftSection apiBase={apiBase} />
       <TrafficSection apiBase={apiBase} />
       <PowerSection apiBase={apiBase} />
       <HowItWorksSection apiBase={apiBase} />

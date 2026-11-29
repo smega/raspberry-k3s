@@ -292,6 +292,18 @@ Tested 2026-11-28: a used button answers 409, a forged or edited token
 403, a control-plane cordon is refused, a kube-system restart isn't even
 minted.
 
+### How out of date is it?
+
+Renovate opens a pull request for every newer chart, image, library and
+CI action and merges minor and patch ones itself, so its open pull
+requests are the list of what isn't running yet. alert-diagnostics reads
+them every 6 hours, with k3s's stable channel against the nodes' version
+( `alert-diagnostics/drift.go` ): `version_drift_days` per update, and the
+median wait of the last 30 days' merged ones. An update waiting over 30
+days alerts ( `UpdateWaitingTooLong` ), and the Cluster tab lists them.
+First reading, 2026-11-29: three waiting ( two majors, 5 days; a chart
+patch, 3 days ), merged ones waited a median of 1.3 days, k3s current.
+
 ### How many of my alerts were real?
 
 Every Monday morning the same image runs as a CronJob ( `alert-audit` )
