@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -451,12 +452,29 @@ func cloneDrafts(ctx context.Context, repo string) (string, error) {
 	if err := os.WriteFile(keyCopy, key, 0o600); err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "drafts")
-	if err != nil {
-		return "", err
+	// A few tries: on 2026-11-29 the 04:00 run failed on "Could not
+	// resolve hostname github.com" ( the upstream DNS blip some nights at
+	// that time, monitoring/dns-probe.yaml ) and KubeJobFailed fired.
+	for try := 1; ; try++ {
+		dir, err := os.MkdirTemp("", "drafts")
+		if err != nil {
+			return "", err
+		}
+		err = git(ctx, dir, "clone", "-q", "--depth", "1", repo, ".")
+		if err == nil || try == cloneTries {
+			return dir, err
+		}
+		log.Printf("timeline: clone try %d: %v", try, err)
+		os.RemoveAll(dir)
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(30 * time.Second):
+		}
 	}
-	return dir, git(ctx, dir, "clone", "-q", "--depth", "1", repo, ".")
 }
+
+const cloneTries = 4
 
 func pushDraft(ctx context.Context, dir, name, md string) error {
 	if err := os.MkdirAll(filepath.Join(dir, draftsDir), 0o755); err != nil {
