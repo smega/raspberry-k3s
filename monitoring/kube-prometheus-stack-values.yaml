@@ -189,6 +189,8 @@ alertmanager:
     #            a resolved alert is one line
     #   runguard-watchdog-url - https://runguard.smega.eu/hb/<key> of the
     #                           "alertmanager watchdog" RunGuard job
+    #   ntfy-check-url        - https://ntfy.sh/<check topic>?title=watchdog&priority=1,
+    #                           read back by manage's ntfy-delivery-check
     # The ntfy topic name is the only access control on ntfy.sh, so it is a
     # long random string and lives only in this Secret.
     secrets:
@@ -212,6 +214,18 @@ alertmanager:
           group_wait: 0s
           group_interval: 1m
           repeat_interval: 5m
+          continue: true
+        # The same Watchdog to an ntfy check topic nobody subscribes to,
+        # every 20 min ( ntfy.sh limits messages per day ). manage reads it
+        # back and mails when nothing came for 45 min: the one way to hear
+        # about alerts not reaching ntfy, since RunGuard alerts through ntfy
+        # too ( dependency game day 2026-11-29; puppet-production
+        # sm_manage ntfy-delivery-check ).
+        - matchers: [alertname = "Watchdog"]
+          receiver: ntfy-check
+          group_wait: 0s
+          group_interval: 20m
+          repeat_interval: 20m
         - matchers: [alertname = "InfoInhibitor"]
           receiver: "null"
         # Only an inhibition source (maintenance-rules.yaml), never sent.
@@ -282,6 +296,11 @@ alertmanager:
         webhook_configs:
           - url_file: /etc/alertmanager/secrets/alertmanager-notify/runguard-watchdog-url
             send_resolved: false
+      - name: ntfy-check
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/alertmanager-notify/ntfy-check-url
+            send_resolved: false
+            max_alerts: 1
     templates:
       - /etc/alertmanager/config/*.tmpl
 

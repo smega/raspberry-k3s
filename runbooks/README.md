@@ -39,6 +39,7 @@ webhook, so the alert itself never waits for it or depends on it.
 | [DeployFreeze](DeployFreeze.md) | warning | `deployments/15-deploy-freeze.yaml` |
 | [NodeCordonedTooLong](NodeCordonedTooLong.md) | warning | `monitoring/maintenance-rules.yaml` |
 | [NodeRootDiskFilling](NodeRootDiskFilling.md) | warning | `monitoring/node-disk-rules.yaml` |
+| [NtfyDeliveryDown](NtfyDeliveryDown.md) | mail | manage `ntfy-delivery-check` ( puppet-production ), receiver `ntfy-check` in `monitoring/kube-prometheus-stack-values.yaml` |
 | [NodeCannotStartContainers](NodeCannotStartContainers.md) | warning | `monitoring/node-runtime-rules.yaml` |
 | [ClusterDNSDown](ClusterDNSDown.md) | critical | `monitoring/dns-probe.yaml` |
 | [ClusterDNSDegraded](ClusterDNSDown.md) | warning | `monitoring/dns-probe.yaml` |
