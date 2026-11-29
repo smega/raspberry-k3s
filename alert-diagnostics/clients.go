@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -115,7 +116,14 @@ func (n *ntfyClient) send(ctx context.Context, title, body, click string, action
 	}
 	resp, err := n.http.Do(req)
 	if err != nil {
-		return err
+		// Not the *url.Error itself: its text has the URL, and the topic
+		// in it is the only thing that keeps the channel private
+		// ( game day 2026-11-29: it went to the log and on to Loki ).
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			return fmt.Errorf("ntfy: %s: %w", ue.Op, ue.Err)
+		}
+		return errors.New("ntfy: request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

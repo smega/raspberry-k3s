@@ -47,6 +47,7 @@ type webhook struct {
 const (
 	dedupFor       = time.Hour
 	collectTimeout = 25 * time.Second
+	sendRetryFor   = 25 * time.Minute
 )
 
 type server struct {
@@ -110,11 +111,26 @@ func (s *server) diagnose(a alert) {
 	defer cancel()
 	name := a.Labels["alertname"]
 	body := s.report(ctx, a)
-	if err := s.ntfy.send(ctx, "Diagnostics: "+name, body, a.Annotations["runbook_url"], s.actions(ctx, a)...); err != nil {
-		log.Printf("%s: could not send to ntfy: %v", name, err)
-		return
+	actions := s.actions(ctx, a)
+	// Alertmanager already has its 202, so it won't send this again: keep
+	// trying while ntfy is away ( game day 2026-11-29: the diagnostics of
+	// an alert during an ntfy outage were lost ). Not past the buttons'
+	// 30-minute tokens.
+	for try, start := 1, time.Now(); ; try++ {
+		sctx, scancel := context.WithTimeout(context.Background(), 15*time.Second)
+		err := s.ntfy.send(sctx, "Diagnostics: "+name, body, a.Annotations["runbook_url"], actions...)
+		scancel()
+		if err == nil {
+			log.Printf("%s: diagnostics sent ( %d bytes, try %d )", name, len(body), try)
+			return
+		}
+		log.Printf("%s: could not send to ntfy ( try %d ): %v", name, try, err)
+		if time.Since(start) > sendRetryFor {
+			log.Printf("%s: giving up after %s", name, sendRetryFor)
+			return
+		}
+		time.Sleep(time.Minute)
 	}
-	log.Printf("%s: diagnostics sent ( %d bytes )", name, len(body))
 }
 
 func main() {
