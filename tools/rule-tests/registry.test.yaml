@@ -1,0 +1,44 @@
+# Run with tools/rule-tests/run.sh.
+rule_files: [registry.rules.yaml]
+evaluation_interval: 30s
+tests:
+  # Up, then down from minute 5: the 2m window empties at 7, plus for: 2m
+  # -> firing from about minute 9. A one-minute blip at minute 2 -> nothing.
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="registry",instance="https://registry.smdoes.eu/v2/"}'
+        values: '1 1 1 1 0 0 1 1 1 1 0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RegistryDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RegistryDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: RegistryDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: registry
+              instance: https://registry.smdoes.eu/v2/
+            exp_annotations:
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/RegistryDown.md
+              summary: "The image registry hasn't answered for 4 minutes: no new pod of ours can start"
+              description: >-
+                registry.smdoes.eu ( zot on centos ) failed every probe for 4 minutes. Running pods keep running, but policy-controller can't check signatures, so it refuses every new pod of our images, rescheduled ones included. The runbook has the break-glass.
+  # No probe results at all for 15 minutes -> RegistryProbeMissing.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: RegistryProbeMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: registry
+            exp_annotations:
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/RegistryDown.md
+              summary: "No registry probe results for 15 minutes"
+              description: >-
+                The blackbox exporter or its Probe is gone, so RegistryDown can't fire.

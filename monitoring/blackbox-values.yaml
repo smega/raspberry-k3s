@@ -1,6 +1,7 @@
 # Values for the `blackbox` release (prometheus-blackbox-exporter), used for
-# TLS certificate expiry probes (deployments/12-cert-expiry.yaml) and the
-# DNS probes (monitoring/dns-probe.yaml). Applied by
+# TLS certificate expiry probes (deployments/12-cert-expiry.yaml), the
+# DNS probes (monitoring/dns-probe.yaml) and the registry probe
+# (monitoring/registry-probe.yaml). Applied by
 # Flux via monitoring/blackbox.yaml.
 #
 # Probes are Probe objects (prometheus-operator), not chart-managed
@@ -39,6 +40,16 @@ config:
           - expect: "^220 "
           - starttls: true
           - send: "QUIT\r"
+    # The image registry ( zot on centos, monitoring/registry-probe.yaml ):
+    # /v2/ answers 401 to anyone without a login, which is healthy.
+    registry_v2:
+      prober: http
+      timeout: 10s
+      http:
+        method: GET
+        valid_status_codes: [200, 401]
+        preferred_ip_protocol: ip4
+        no_follow_redirects: true
     # DNS as every pod sees it ( monitoring/dns-probe.yaml ): a cluster
     # name, and an outside name that CoreDNS forwards upstream.
     dns_cluster:

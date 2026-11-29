@@ -1,0 +1,64 @@
+# The image registry ( registry.smdoes.eu, zot on centos ), every 30
+# seconds, from inside the cluster.
+#
+# Why: every image of ours comes from it, and so do their signatures and
+# attestations. policy-controller reads those for every new pod, so with
+# zot down no pod of ours can start, not even one the scheduler moves off a
+# dead node, although the image is on every node ( dependency game day
+# 2026-11-29: refused with "GET https://registry.smdoes.eu/v2/: 502",
+# and nothing alerted ). The runbook has the break-glass:
+# tools/registry-break-glass.sh.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: registry
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  jobName: registry
+  interval: 30s
+  module: registry_v2
+  prober:
+    url: blackbox-prometheus-blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://registry.smdoes.eu/v2/
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: registry
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  groups:
+    - name: registry
+      rules:
+        - alert: RegistryDown
+          expr: max_over_time(probe_success{job="registry"}[2m]) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/RegistryDown.md
+            summary: "The image registry hasn't answered for 4 minutes: no new pod of ours can start"
+            description: >-
+              registry.smdoes.eu ( zot on centos ) failed every probe for 4
+              minutes. Running pods keep running, but policy-controller
+              can't check signatures, so it refuses every new pod of our
+              images, rescheduled ones included. The runbook has the
+              break-glass.
+        - alert: RegistryProbeMissing
+          expr: absent(probe_success{job="registry"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/RegistryDown.md
+            summary: "No registry probe results for 15 minutes"
+            description: >-
+              The blackbox exporter or its Probe is gone, so RegistryDown
+              can't fire.
