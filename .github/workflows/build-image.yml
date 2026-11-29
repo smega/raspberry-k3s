@@ -164,8 +164,26 @@ jobs:
       # Legacy signature format (a .sig tag), not cosign v3's default
       # bundle-as-OCI-referrer: the cluster's policy-controller (0.13) only
       # finds the former ("no signatures found" otherwise).
-      - name: Sign and verify
+      # An unchanged image rebuilds to the same digest, and every signing
+      # added one more signature and two more attestations to it ( 4 and 8
+      # on pi-temp-led by 2026-11-29 ): the cluster checks them all, which
+      # made admission slow enough to time out. Signed already by this
+      # identity, with both attestations: leave it.
+      - name: Already signed?
         if: inputs.push
+        id: signed
+        run: |
+          d="${REPO}@${{ steps.push.outputs.digest }}"
+          v() { "$@" --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity "$IDENTITY" >/dev/null 2>&1; }
+          if v cosign verify "$d" &&
+             v cosign verify-attestation --new-bundle-format=false --type spdxjson "$d" &&
+             v cosign verify-attestation --new-bundle-format=false --type slsaprovenance1 "$d"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$d is signed and attested already, not signing again"
+          fi
+
+      - name: Sign and verify
+        if: inputs.push && steps.signed.outputs.skip != 'true'
         run: |
           cosign sign --yes --new-bundle-format=false --use-signing-config=false \
             "${REPO}@${{ steps.push.outputs.digest }}"
@@ -189,7 +207,7 @@ jobs:
       #   writes the new bundle format, which the policy-controller can't
       #   find.
       - name: SBOM and provenance attestations
-        if: inputs.push
+        if: inputs.push && steps.signed.outputs.skip != 'true'
         env:
           IMAGE: ${{ inputs.image }}
           CONTEXT: ${{ inputs.context }}
@@ -265,5 +283,9 @@ jobs:
             echo "- tag: \`${{ steps.tag.outputs.tag }}\`"
             echo "- digest: \`${{ steps.push.outputs.digest }}\`"
             echo "- no fixable CRITICAL vulnerability (Trivy), signed and verified (cosign keyless)"
-            echo "- attested: SBOM (SPDX, ${{ steps.attest.outputs.packages }} packages) and SLSA v1 provenance"
+            if [ "${{ steps.signed.outputs.skip }}" = true ]; then
+              echo "- same digest as an earlier build: its signature and attestations were already there, not added again"
+            else
+              echo "- attested: SBOM (SPDX, ${{ steps.attest.outputs.packages }} packages) and SLSA v1 provenance"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
