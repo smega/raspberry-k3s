@@ -33,6 +33,7 @@ extract_all status-slo.rules.yaml ../../deployments/21-slos.generated.yaml ../..
 extract_all sd-card.rules.yaml ../../monitoring/sd-card-health.yaml
 extract_all registry.rules.yaml ../../monitoring/registry-probe.yaml
 extract ../../monitoring/node-clock-rules.yaml node-clock.rules.yaml
+extract ../../monitoring/policy-webhook-rules.yaml policy-webhook.rules.yaml
 docker run --rm -v "$PWD:/t" -w /t --entrypoint promtool quay.io/prometheus/prometheus:v3.5.0 \
-  test rules traffic-slo.test.yaml release-rate.test.yaml node-runtime.test.yaml status-slo.test.yaml sd-card.test.yaml registry.test.yaml node-clock.test.yaml
-rm -f traffic-slo.rules.yaml release-rate.rules.yaml node-runtime.rules.yaml status-slo.rules.yaml sd-card.rules.yaml registry.rules.yaml node-clock.rules.yaml
+  test rules traffic-slo.test.yaml release-rate.test.yaml node-runtime.test.yaml status-slo.test.yaml sd-card.test.yaml registry.test.yaml node-clock.test.yaml policy-webhook.test.yaml
+rm -f traffic-slo.rules.yaml release-rate.rules.yaml node-runtime.rules.yaml status-slo.rules.yaml sd-card.rules.yaml registry.rules.yaml node-clock.rules.yaml policy-webhook.rules.yaml

@@ -12,6 +12,7 @@ resources:
   - sd-card-health.yaml
   - dns-probe.yaml
   - registry-probe.yaml
+  - policy-webhook-rules.yaml
   - home-power-rules.yaml
   - node-runtime-rules.yaml
   - node-clock-rules.yaml

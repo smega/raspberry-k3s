@@ -24,10 +24,16 @@ webhook:
     no-match-policy: allow
   # Measured 2026-11-21: up to 219Mi ( 85% of the old 256Mi limit ), ~47m
   # CPU at p95, throttled at the old 200m limit.
+  # CPU limit 300m -> 1: a check is a short burst of crypto, and at 300m
+  # it was throttled in up to 59% of periods and often took over the API
+  # server's 10 s webhook timeout. The webhook fails open ( Ignore ), so
+  # those pods were admitted unchecked: 591 in the 24 h to 2026-11-29
+  # ( apiserver_admission_webhook_fail_open_count; alert
+  # PolicyWebhookFailingOpen, monitoring/policy-webhook-rules.yaml ).
   resources:
     requests:
       cpu: 50m
       memory: 224Mi
     limits:
-      cpu: 300m
+      cpu: "1"
       memory: 384Mi

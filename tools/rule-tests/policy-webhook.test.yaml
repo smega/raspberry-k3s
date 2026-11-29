@@ -1,0 +1,21 @@
+# Run with tools/rule-tests/run.sh.
+rule_files: [policy-webhook.rules.yaml]
+evaluation_interval: 1m
+tests:
+  # No fail-open for 30 minutes -> nothing; then 2 -> firing at once.
+  - interval: 1m
+    input_series:
+      - series: 'apiserver_admission_webhook_fail_open_count{name="policy.sigstore.dev",type="validating"}'
+        values: '0x30 1 2x29'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PolicyWebhookFailingOpen
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PolicyWebhookFailingOpen
+        exp_alerts:
+          - exp_labels: {severity: warning, name: policy.sigstore.dev}
+            exp_annotations:
+              summary: "2 objects admitted without an image signature check in the last hour"
+              description: "The API server called policy.sigstore.dev and got no answer in time, so it admitted the object unchecked ( failurePolicy Ignore ). Unsigned images could have started meanwhile."
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/PolicyWebhookFailingOpen.md

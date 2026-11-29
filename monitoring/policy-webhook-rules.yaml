@@ -1,0 +1,27 @@
+# policy-controller's webhook fails open ( failurePolicy: Ignore ): when it
+# doesn't answer within 10 s, the API server admits the object unchecked.
+# On 2026-11-29 that happened 591 times in 24 hours, mostly at night,
+# while the webhook was CPU-throttled ( policy-controller/values.yaml ):
+# signature checking was quietly off for those pods. Any fail-open counts.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: policy-webhook
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  groups:
+    - name: policy-webhook
+      rules:
+        - alert: PolicyWebhookFailingOpen
+          expr: sum by (name) (increase(apiserver_admission_webhook_fail_open_count{name=~".*sigstore.*"}[1h])) > 0
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/PolicyWebhookFailingOpen.md
+            summary: "{{ $value | humanize }} objects admitted without an image signature check in the last hour"
+            description: >-
+              The API server called {{ $labels.name }} and got no answer in
+              time, so it admitted the object unchecked ( failurePolicy
+              Ignore ). Unsigned images could have started meanwhile.
