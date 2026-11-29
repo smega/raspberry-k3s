@@ -43,6 +43,7 @@ webhook, so the alert itself never waits for it or depends on it.
 | [RegistryDown](RegistryDown.md) | critical | `monitoring/registry-probe.yaml` |
 | [RegistryProbeMissing](RegistryDown.md) | warning | `monitoring/registry-probe.yaml` |
 | [NodeCannotStartContainers](NodeCannotStartContainers.md) | warning | `monitoring/node-runtime-rules.yaml` |
+| [NodeClockOff](NodeClockOff.md) | warning | `monitoring/node-clock-rules.yaml` |
 | [ClusterDNSDown](ClusterDNSDown.md) | critical | `monitoring/dns-probe.yaml` |
 | [ClusterDNSDegraded](ClusterDNSDown.md) | warning | `monitoring/dns-probe.yaml` |
 | [ExternalDNSFailing](ClusterDNSDown.md) | warning | `monitoring/dns-probe.yaml` |

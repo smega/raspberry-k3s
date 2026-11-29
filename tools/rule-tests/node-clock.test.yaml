@@ -1,0 +1,28 @@
+# Run with tools/rule-tests/run.sh.
+rule_files: [node-clock.rules.yaml]
+evaluation_interval: 1m
+tests:
+  # kube-slave2 600 s ahead from minute 5 -> firing 5 minutes later;
+  # kube-slave1 0.05 s off, once 2 s -> nothing.
+  - interval: 1m
+    input_series:
+      - series: 'node_time_seconds{instance="192.168.2.212:9100"}'
+        values: '0+60x4 900+60x20'
+      - series: 'node_time_seconds{instance="192.168.2.211:9100"}'
+        values: '0.05+60x10 602 660.05+60x13'
+      - series: 'node_uname_info{instance="192.168.2.212:9100",nodename="kube-slave2"}'
+        values: '1x25'
+      - series: 'node_uname_info{instance="192.168.2.211:9100",nodename="kube-slave1"}'
+        values: '1x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: NodeClockOff
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: NodeClockOff
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: "192.168.2.212:9100", nodename: kube-slave2}
+            exp_annotations:
+              summary: "kube-slave2's clock is 10m 0s off"
+              description: "kube-slave2's clock differs from Prometheus's by more than 5 seconds for 5 minutes. Logs and traces from it land at the wrong time, and certificates and tokens may be judged not yet valid or expired."
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/NodeClockOff.md

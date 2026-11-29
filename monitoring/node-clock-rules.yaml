@@ -1,0 +1,33 @@
+# A node whose clock is off. NodeClockSkewDetected ( kube-prometheus )
+# reads the kernel's NTP offset, which is only what the sync daemon is
+# still correcting: with the daemon stopped and the clock set 10 minutes
+# ahead it stayed near 0 and never fired ( dependency game day
+# 2026-11-29 ). This compares the node's own time, as node-exporter reads
+# it, with when Prometheus scraped it. Normal: 0.03-0.1 s, the week's
+# worst 1.9 s ( a slow scrape ).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-clock
+  namespace: monitoring
+  labels:
+    release: grafana
+spec:
+  groups:
+    - name: node-clock
+      rules:
+        - alert: NodeClockOff
+          expr: >-
+            abs(node_time_seconds - timestamp(node_time_seconds))
+              * on (instance) group_left (nodename) node_uname_info > 5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/NodeClockOff.md
+            summary: "{{ $labels.nodename }}'s clock is {{ $value | humanizeDuration }} off"
+            description: >-
+              {{ $labels.nodename }}'s clock differs from Prometheus's by
+              more than 5 seconds for 5 minutes. Logs and traces from it
+              land at the wrong time, and certificates and tokens may be
+              judged not yet valid or expired.
