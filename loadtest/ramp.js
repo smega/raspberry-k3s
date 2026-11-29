@@ -13,6 +13,8 @@
 //          the VPS nginx (127.0.0.1), so TLS, nginx and Tailscale are in
 //          the path and only Cloudflare is left out
 //   GZIP=1 ask for gzip, as Cloudflare does
+//   SHED=1 a 429 ( Kong's per-client rate limit ) is an expected answer:
+//          counted on its own, not a failure that stops the run
 import http from 'k6/http';
 import { check } from 'k6';
 
@@ -70,10 +72,16 @@ export const options = {
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 
+const SHED = __ENV.SHED === '1';
+if (SHED) http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429));
+
 export default function () {
   const url = VIA_VPS ? `https://${t.host}${t.path}` : `${BASE}${t.path}`;
   const res = http.get(url, { headers, timeout: '10s', tags: { target: TARGET } });
-  check(res, { '2xx': (r) => r.status >= 200 && r.status < 300 });
+  check(res, {
+    '2xx': (r) => r.status >= 200 && r.status < 300,
+    '429': (r) => r.status === 429,
+  });
 }
 
 // The whole summary as JSON on stdout between markers, so it survives the

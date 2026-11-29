@@ -25,7 +25,7 @@ if [ "${VIA:-cluster}" = vps ]; then
   start=$(date +%s)
   echo "k6 on the VPS: $TARGET, $RATES req/s, $STEP each"
   ssh root@manage "docker run --rm --network host -v /tmp/k6:/scripts:ro docker.io/grafana/k6:1.8.3 run --quiet \
-    -e VIA_VPS=1 -e GZIP=${GZIP:-0} -e TARGET=$TARGET -e RATES=$RATES -e STEP=$STEP -e BUNDLE=$BUNDLE /scripts/ramp.js; rm -rf /tmp/k6" > "$dir/k6.log" 2>&1
+    -e VIA_VPS=1 -e GZIP=${GZIP:-0} -e SHED=${SHED:-0} -e TARGET=$TARGET -e RATES=$RATES -e STEP=$STEP -e BUNDLE=$BUNDLE /scripts/ramp.js; rm -rf /tmp/k6" > "$dir/k6.log" 2>&1
   end=$(date +%s)
   NODE=vps
 elif [ "${POSTONLY:-0}" = 1 ]; then
