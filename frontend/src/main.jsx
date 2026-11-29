@@ -1168,6 +1168,55 @@ function DriftSection({ apiBase }) {
   )
 }
 
+// What a failure would cost, measured: the age of the last good backup ( RPO )
+// and the restore times ( RTO ), from status-api's /api/recovery.
+function RecoverySection({ apiBase }) {
+  const [r, setR] = useState(null)
+  useEffect(() => {
+    fetch(`${apiBase}/api/recovery`)
+      .then((x) => (x.ok ? x.json() : null))
+      .then(setR)
+      .catch(() => setR(null))
+  }, [apiBase])
+  if (!r || r.backupLastAt == null) return null
+  const ago = (s) => (s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
+  const age = Date.now() / 1000 - r.backupLastAt
+  return (
+    <section style={{ marginTop: '48px' }}>
+      <h2 style={{ fontSize: '20px', fontWeight: 600, margin: '0 0 16px', color: INK_PRIMARY }}>If it all broke now</h2>
+      <Card>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px' }}>
+          <StatTile
+            label="Cluster state lost ( RPO )"
+            value={ago(age)}
+            detail={`since the last backup; one every ${r.backupEveryHours} hours, at most that`}
+          />
+          <StatTile
+            label="Datastore back ( restore test )"
+            value={r.restoreTestSeconds != null ? `${Math.round(r.restoreTestSeconds)} s` : '-'}
+            detail={
+              r.restoreTestAt
+                ? `${r.restoreTestOk ? 'passed' : 'FAILED'} ${formatAgo(r.restoreTestAt)}, every week`
+                : 'every week'
+            }
+          />
+          <StatTile
+            label="Whole cluster from git ( RTO )"
+            value={`${(r.rebuildFromGitSeconds / 60).toFixed(1)} min`}
+            detail={`every app running, timed on ${formatIncidentDate(r.rebuildMeasuredOn)}`}
+          />
+        </div>
+        <p style={{ margin: '16px 0 0', fontSize: '13px', color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '720px' }}>
+          Everything that describes the cluster is in git and applied by Flux, secrets included ( encrypted ), so
+          that part is lost only with GitHub. What git doesn't hold is the Kubernetes datastore: it is backed up to the
+          VPS every 6 hours, and every week the newest backup is started as a throwaway server and checked against what
+          it should contain. Metrics and logs aren't backed up: losing their history costs graphs, not the service.
+        </p>
+      </Card>
+    </section>
+  )
+}
+
 function TrafficSection({ apiBase }) {
   const [t, setT] = useState(null)
 
@@ -2035,6 +2084,7 @@ function ClusterView({ apiBase }) {
       <NodesSection apiBase={apiBase} />
       <DeliverySection apiBase={apiBase} />
       <DriftSection apiBase={apiBase} />
+      <RecoverySection apiBase={apiBase} />
       <TrafficSection apiBase={apiBase} />
       <PowerSection apiBase={apiBase} />
       <HowItWorksSection apiBase={apiBase} />

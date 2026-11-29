@@ -87,6 +87,9 @@ def fetch_watchers():
             "onTime": job.get("status") == "ok",
             "lastStatus": last.get("status"),
             "lastAt": last.get("at"),
+            # The restore test's duration is the measured time to bring the
+            # datastore back ( the status page's recovery numbers ).
+            "durationMs": last.get("duration_ms"),
         }
     return out
 

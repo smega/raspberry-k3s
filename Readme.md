@@ -304,6 +304,16 @@ days alerts ( `UpdateWaitingTooLong` ), and the Cluster tab lists them.
 First reading, 2026-11-29: three waiting ( two majors, 5 days; a chart
 patch, 3 days ), merged ones waited a median of 1.3 days, k3s current.
 
+### RPO and RTO, measured
+
+The Cluster tab says what a failure right now would cost: the age of the
+last good k3s backup ( every 6 hours to the VPS; the backup script on
+kube-master leaves its time in a ConfigMap, alert-diagnostics turns it
+into `k3s_backup_last_success_timestamp_seconds` ), how long the weekly
+restore test took to bring the newest backup up ( 8 s ), and the 9.6
+minutes a rebuild from git took on 2026-11-18. Everything else is in git;
+metrics and logs aren't backed up, by choice.
+
 ### How many of my alerts were real?
 
 Every Monday morning the same image runs as a CronJob ( `alert-audit` )

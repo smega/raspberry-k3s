@@ -57,8 +57,9 @@ type server struct {
 	sent *counter
 	web  *http.Client
 	// phone-actions' internal address; empty: no buttons.
-	phone string
-	drift driftState
+	phone  string
+	drift  driftState
+	backup backupState
 
 	mu   sync.Mutex
 	done map[string]time.Time
@@ -168,8 +169,12 @@ func main() {
 		return
 	}
 
-	s.sent.extra = func(b *strings.Builder) { s.driftMetrics(b, time.Now()) }
+	s.sent.extra = func(b *strings.Builder) {
+		s.driftMetrics(b, time.Now())
+		s.backupMetrics(b)
+	}
 	go s.driftLoop()
+	go s.backupLoop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alert", s.handle)

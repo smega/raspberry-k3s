@@ -12,6 +12,7 @@
 //	/api/dora        the four DORA metrics
 //	/api/supply-chain the own images running, by digest, and their fixable CVEs
 //	/api/drift       updates not running yet, and how long they've waited
+//	/api/recovery    measured RPO and RTO: the last backup, the restore test
 //
 // and /metrics ( the checker's results ) and /metrics/requests ( request
 // durations with trace exemplars ) on :9100 for Prometheus. Released as a canary
@@ -160,6 +161,10 @@ func main() {
 			return
 		}
 		c.JSON(http.StatusOK, resp)
+	})
+
+	router.GET("/api/recovery", func(c *gin.Context) {
+		c.JSON(http.StatusOK, recovery(c.Request.Context(), prom, status))
 	})
 
 	router.GET("/api/drift", func(c *gin.Context) {
