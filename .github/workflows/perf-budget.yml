@@ -100,6 +100,7 @@ jobs:
               echo "**status-api**, p95 at 200 requests/s, median of 3 rounds ( budget: +25% and +2 ms, no failures )"
               echo
               cat api.md
+              if [ "${{ steps.api.outputs.over }}" = 2 ]; then echo; echo "The measurement didn't complete: see the job's log."; fi
             fi
             if [ -f web.md ]; then
               echo
@@ -130,4 +131,4 @@ jobs:
         run: |
           [ "${{ steps.api.outputs.over }}" != 1 ] || { echo "status-api over its performance budget"; exit 1; }
           [ "${{ steps.web.outputs.over }}" != 1 ] || { echo "front end over its size budget"; exit 1; }
-          [ "${{ steps.api.outputs.over }}" != 2 ] || { echo "the A/B run failed to start"; exit 1; }
+          [ "${{ steps.api.outputs.over }}" != 2 ] || { echo "the A/B run didn't complete ( see the API step )"; exit 1; }

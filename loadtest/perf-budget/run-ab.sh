@@ -33,7 +33,8 @@ start() {
 }
 stop() { kill "$API"; wait "$API" 2>/dev/null || true; API=""; }
 k6() {
-  docker run --rm --network host -v "$HERE:/s:ro" -v "$OUT:/out" \
+  # As this user: k6's image runs as its own, which can't write to $OUT.
+  docker run --rm --network host --user "$(id -u):$(id -g)" -v "$HERE:/s:ro" -v "$OUT:/out" \
     -e URL="http://$K6_HOST:8080$1" -e RATE="$RATE" -e DURATION="$2" -e OUT="/out/$3" \
     docker.io/grafana/k6:1.8.3 run --quiet /s/ab.js > /dev/null
 }
@@ -52,8 +53,10 @@ for r in $(seq 1 "$ROUNDS"); do
   done
 done
 
-python3 - "$OUT" "$ROUNDS" $PATHS <<'PY'
+# Exit 1 = over budget; a crash here is 2, like a failed start.
+python3 - "$OUT" "$ROUNDS" $PATHS <<'PY' || exit $?
 import json, statistics, sys
+sys.excepthook = lambda t, e, tb: (print(f"measurement incomplete: {t.__name__}: {e}", file=sys.stderr), sys.exit(2))
 out, rounds, paths = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 over = False
 print("| endpoint | main p95 | PR p95 | change | PR failed | budget |")
