@@ -125,6 +125,18 @@ func (s *server) tell(ctx context.Context, title, text string) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "rotate-key" {
+		kube, err := inCluster()
+		if err != nil {
+			log.Fatalf("kubernetes: %v", err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := rotateKey(ctx, kube, time.Now()); err != nil {
+			log.Fatalf("rotate-key: %v", err)
+		}
+		return
+	}
 	key, err := os.ReadFile("/etc/phone-actions/key")
 	if err != nil || len(bytes.TrimSpace(key)) < 32 {
 		log.Fatalf("signing key: missing or shorter than 32 bytes")

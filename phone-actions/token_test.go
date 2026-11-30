@@ -62,3 +62,14 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestNewKey(t *testing.T) {
+	a, err := newKey()
+	if err != nil || len(a) != 64 {
+		t.Fatalf("key %q, %v: want 64 hex characters", a, err)
+	}
+	b, _ := newKey()
+	if a == b {
+		t.Fatal("two keys alike")
+	}
+}

@@ -28,6 +28,8 @@ webhook, so the alert itself never waits for it or depends on it.
 | [CertificateExpiresVerySoon](CertificateExpiresVerySoon.md) | critical | `deployments/12-cert-expiry.yaml` |
 | [CredentialExpiresSoon](CredentialExpiresSoon.md) | warning | the private repo ( credentials inventory ) |
 | [CredentialExpiresVerySoon](CredentialExpiresSoon.md) | critical | the private repo ( credentials inventory ) |
+| [CredentialRotationDue](CredentialRotationDue.md) | warning | private repo `credentials/render.py` |
+| [CredentialRotationMissing](CredentialRotationDue.md) | warning | private repo `credentials/render.py` |
 | [TLSProbeFailing](TLSProbeFailing.md) | warning | `deployments/12-cert-expiry.yaml` |
 | [CanaryRolledBack](CanaryRolledBack.md) | warning | `flagger/alerts.yaml` |
 | [CanaryStuck](CanaryStuck.md) | warning | `flagger/alerts.yaml` |

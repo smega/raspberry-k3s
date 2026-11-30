@@ -6,3 +6,4 @@ resources:
   - rbac.yaml
   - network-policies.yaml
   - phone-actions.yaml
+  - rotate-key.yaml

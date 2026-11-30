@@ -62,6 +62,7 @@ type server struct {
 	drift  driftState
 	backup backupState
 	hand   handState
+	creds  credentialState
 
 	mu   sync.Mutex
 	done map[string]time.Time
@@ -190,10 +191,12 @@ func main() {
 		s.driftMetrics(b, time.Now())
 		s.backupMetrics(b)
 		s.handMetrics(b)
+		s.credentialMetrics(b)
 	}
 	go s.driftLoop()
 	go s.backupLoop()
 	go s.handLoop()
+	go s.credentialLoop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alert", s.handle)

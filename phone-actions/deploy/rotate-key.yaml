@@ -1,0 +1,113 @@
+# The signing key rotates itself, on the 1st of each month at 03:17 UTC
+# ( rotate.go ). Its own ServiceAccount, allowed exactly three objects:
+# the key's Secret, the Deployment to restart, the ConfigMap that records
+# when. The Secret is no longer in git ( it was SOPS in the private repo
+# until 2026-11-30 ): Flux left it in place ( prune disabled ) and this
+# owns it now.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rotate-key
+  namespace: phone-actions
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rotate-key
+  namespace: phone-actions
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [phone-actions-key]
+    verbs: [patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [phone-actions]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [phone-actions-key-rotation]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rotate-key
+  namespace: phone-actions
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rotate-key}
+subjects: [{kind: ServiceAccount, name: rotate-key, namespace: phone-actions}]
+---
+# When the key last changed; alert-diagnostics reads it ( and only it ).
+# No data here: rotate.go writes it, and Flux, which doesn't own it,
+# leaves it alone.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: phone-actions-key-rotation
+  namespace: phone-actions
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alert-diagnostics-key-rotation
+  namespace: phone-actions
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [phone-actions-key-rotation]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alert-diagnostics-key-rotation
+  namespace: phone-actions
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: alert-diagnostics-key-rotation}
+subjects: [{kind: ServiceAccount, name: alert-diagnostics, namespace: monitoring}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rotate-key
+  namespace: phone-actions
+spec:
+  schedule: "17 3 1 * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          serviceAccountName: rotate-key
+          restartPolicy: OnFailure
+          imagePullSecrets:
+            - name: zot-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: rotate
+              image: registry.smdoes.eu/raspberry/phone-actions:main-1795982216-164d7a5 # {"$imagepolicy": "flux-system:phone-actions"}
+              # The image's CMD is the server; args alone would replace it.
+              command: [/app/phone-actions, rotate-key]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 16Mi
+                limits:
+                  memory: 48Mi
