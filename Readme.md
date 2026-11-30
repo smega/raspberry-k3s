@@ -357,6 +357,28 @@ The draft goes to the private repo, because it has exact times. The
 summary, the cause and the actions are still mine to write; the reviewed
 version lands in [postmortems/](postmortems/).
 
+### How old is each secret?
+
+Every credential the cluster and its tooling use is in an inventory in
+the private repo: what it is, where it lives, when it expires, when it
+last changed, how to rotate it, and now how often it should
+( `rotate_every`: 30, 180 or 365 days, or never ). No values in it.
+
+```
+render    credentials/render.py turns the inventory into rules: expiry
+          ( 30 and 7 days before ) and age ( CredentialRotationDue when one
+          is older than its rule; one whose age nobody knows counts as due )
+auto      what no person ever needs rotates itself: phone-actions' signing
+          key, monthly, by the same image as a CronJob ( new key into the
+          Secret, a restart, the time into a ConfigMap ). It isn't in git or
+          anywhere outside the cluster any more. alert-diagnostics exports
+          its change time as the same series, so one rule covers both;
+          CredentialRotationMissing if that time stops coming
+by hand   passwords and tokens a person keeps a copy of ( Grafana, the
+          Cloudflare token ) are not rotated automatically: that would leave
+          the copies stale. They page when due, and the runbook says how
+```
+
 ### Real user monitoring
 
 Every other SLO here is measured at the server. These come from the
