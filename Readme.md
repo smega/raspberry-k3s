@@ -357,6 +357,25 @@ The draft goes to the private repo, because it has exact times. The
 summary, the cause and the actions are still mine to write; the reviewed
 version lands in [postmortems/](postmortems/).
 
+### A performance budget on every pull request
+
+A PR that changes `backend/` or `frontend/` gets a comment with how much
+slower or heavier it makes things than main
+( `.github/workflows/perf-budget.yml`, `loadtest/perf-budget/` ):
+
+```
+api   status-api built from main and from the PR, run on the same runner
+      against the same data ( the live /api/status JSON, recorded
+      Prometheus answers ), k6 at 200 requests/s in turns, three rounds;
+      red when an endpoint's p95 is 25% and 2 ms worse, or a request fails
+web   the front end built from both, gzipped; red over 10% and 2 KB more
+```
+
+Measuring both builds on one machine in the same minutes is what makes a
+shared CI runner usable for this: its speed changes from run to run, the
+difference between the two doesn't. Checked: a binary against itself stays
+within 0.3 ms, and 5 ms added to one handler shows as +246%.
+
 ### Pull request previews
 
 A pull request labelled `preview` that changes `frontend/` gets its own
