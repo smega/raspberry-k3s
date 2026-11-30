@@ -1,0 +1,61 @@
+# The API server's audit log ( what people do by hand: infra repo
+# projects/raspberry-k3s/k3s-config/audit-policy.yaml ) into Loki. The
+# file is on kube-master; this only prints it to stdout, and Alloy
+# collects that like any pod's log ( namespace kube-system, app
+# audit-log-tail ). No agent with host access of its own.
+#
+# kube-system: it reads a hostPath, which the observability namespace's
+# Pod Security ( restricted ) refuses. Root, because the file is 0600
+# root, but no capabilities, nothing writable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-log-tail
+  namespace: kube-system
+  labels:
+    app: audit-log-tail
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: audit-log-tail
+  template:
+    metadata:
+      labels:
+        app: audit-log-tail
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: kube-master
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          effect: PreferNoSchedule
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: tail
+          image: docker.io/library/busybox:1.37.0-musl
+          # -n 0: from now; -F: follows the file across rotations
+          command: ["tail", "-n", "0", "-F", "/audit/audit.log"]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 1m
+              memory: 4Mi
+            limits:
+              memory: 16Mi
+          volumeMounts:
+            - name: audit
+              mountPath: /audit
+              readOnly: true
+      volumes:
+        - name: audit
+          hostPath:
+            path: /var/log/k3s-audit
+            type: Directory

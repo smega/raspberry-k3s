@@ -10,6 +10,7 @@ resources:
   - loki-rules.yaml
   - tempo.yaml
   - alloy.yaml
+  - audit-log-tail.yaml
   - network-policies.yaml
 configMapGenerator:
   - name: loki-values
