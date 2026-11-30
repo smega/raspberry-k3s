@@ -61,6 +61,7 @@ type server struct {
 	phone  string
 	drift  driftState
 	backup backupState
+	hand   handState
 
 	mu   sync.Mutex
 	done map[string]time.Time
@@ -188,9 +189,11 @@ func main() {
 	s.sent.extra = func(b *strings.Builder) {
 		s.driftMetrics(b, time.Now())
 		s.backupMetrics(b)
+		s.handMetrics(b)
 	}
 	go s.driftLoop()
 	go s.backupLoop()
+	go s.handLoop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/alert", s.handle)

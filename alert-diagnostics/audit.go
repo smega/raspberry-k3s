@@ -249,5 +249,5 @@ func (s *server) audit(ctx context.Context, now time.Time) (string, error) {
 			counted = now.Unix()-int64(v) >= int64(auditWindow/time.Second)-3600
 		}
 	}
-	return auditReport(stats, counted), nil
+	return auditReport(stats, counted) + "\n\n" + s.handReport(ctx), nil
 }
