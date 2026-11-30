@@ -1,0 +1,134 @@
+# A performance budget for every pull request that changes the status
+# page or its API: is it slower, or heavier, than main?
+#
+# api  status-api built from main and from the PR, both run on this runner
+#      against the same data ( the live /api/status JSON and recorded
+#      Prometheus answers, loadtest/perf-budget/ ), k6 at a fixed rate in
+#      turns, three rounds. Red when an endpoint's p95 is 25% and 2 ms worse
+#      than main, or a request fails. Same machine, same minute: the
+#      runner's speed cancels out, the difference is the code's.
+# web  the front end built from both, gzipped: red when the JavaScript, the
+#      CSS or the page grows over 10% and over 2 KB.
+#
+# The result is one comment on the PR, updated on each push, and the job
+# summary. A fork's PR has a read-only token: the summary has it all.
+name: perf-budget
+
+on:
+  pull_request:
+    paths:
+      - backend/**
+      - frontend/**
+      - loadtest/perf-budget/**
+      - .github/workflows/perf-budget.yml
+
+concurrency:
+  group: perf-budget-${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  budget:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: main
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: f
+        with:
+          working-directory: pr
+          filters: |
+            shared: &shared
+              - loadtest/perf-budget/**
+              - .github/workflows/perf-budget.yml
+            api:
+              - *shared
+              - backend/**
+            web:
+              - *shared
+              - frontend/**
+
+      - name: API ( A/B )
+        id: api
+        if: steps.f.outputs.api == 'true'
+        run: |
+          for d in main pr; do
+            docker run --rm -v "$PWD/$d/backend:/src" -w /src -e CGO_ENABLED=0 \
+              docker.io/library/golang:1.27-alpine go build -o "/src/status-api" .
+          done
+          curl -sf -H 'Accept-Encoding: identity' https://api-status.smega.eu/api/status -o status.json
+          set +e
+          pr/loadtest/perf-budget/run-ab.sh main/backend/status-api pr/backend/status-api "$PWD/status.json" "$PWD/ab" > api.md
+          echo "over=$?" >> "$GITHUB_OUTPUT"
+          cat api.md
+
+      - name: Front end ( size )
+        id: web
+        if: steps.f.outputs.web == 'true'
+        run: |
+          for d in main pr; do
+            docker run --rm -v "$PWD/$d/frontend:/app" -w /app docker.io/library/node:24-alpine \
+              sh -c 'npm ci --no-audit --no-fund --loglevel=error && npm run build --silent' > /dev/null
+          done
+          set +e
+          pr/loadtest/perf-budget/bundle-size.sh main/frontend/dist pr/frontend/dist > web.md
+          echo "over=$?" >> "$GITHUB_OUTPUT"
+          cat web.md
+
+      - name: Report
+        if: always() && (steps.api.outcome == 'success' || steps.web.outcome == 'success')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "<!-- perf-budget -->"
+            echo "### Performance budget"
+            echo
+            echo "main ( \`${BASE::7}\` ) against this PR ( \`${HEAD::7}\` ), on the same runner."
+            if [ -f api.md ]; then
+              echo
+              echo "**status-api**, p95 at 200 requests/s, median of 3 rounds ( budget: +25% and +2 ms, no failures )"
+              echo
+              cat api.md
+              if [ "${{ steps.api.outputs.over }}" = 2 ]; then echo; echo "The measurement didn't complete: see the job's log."; fi
+            fi
+            if [ -f web.md ]; then
+              echo
+              echo "**Front end**, gzipped ( budget: +10% and +2 KB )"
+              echo
+              cat web.md
+            fi
+          } > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      # One comment per PR, updated on each push ( found by its marker ).
+      - name: Comment
+        if: always() && hashFiles('comment.md') != '' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.body | startswith("<!-- perf-budget -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi
+
+      - name: Gate
+        if: always()
+        run: |
+          [ "${{ steps.api.outputs.over }}" != 1 ] || { echo "status-api over its performance budget"; exit 1; }
+          [ "${{ steps.web.outputs.over }}" != 1 ] || { echo "front end over its size budget"; exit 1; }
+          [ "${{ steps.api.outputs.over }}" != 2 ] || { echo "the A/B run didn't complete ( see the API step )"; exit 1; }
