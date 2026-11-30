@@ -357,6 +357,33 @@ The draft goes to the private repo, because it has exact times. The
 summary, the cause and the actions are still mine to write; the reviewed
 version lands in [postmortems/](postmortems/).
 
+### What I still do by hand
+
+GitOps means changes go through git, but some still don't: a `kubectl
+rollout restart`, a deleted Job, a patched Secret while debugging. Those
+are the toil worth counting, so the API server keeps an audit log of the
+admin certificate and the phone's buttons, and nothing else ( Flux, the
+controllers and the kubelets would bury it, and it lives on an SD card ):
+
+```
+log     k3s API server audit log, Metadata level ( who, what, when, from
+        where; never a body, so never a Secret's value ); the policy is in
+        the infra repo, k3s-config/
+ship    audit-log-tail ( kube-system, on kube-master ) prints the file,
+        Alloy takes it to Loki like any pod's log
+count   alert-diagnostics reads Loki in 5-minute windows that follow each
+        other exactly into hand_requests_total{verb, resource, user};
+        Loki keeps 3 days, the weekly figure needs Prometheus's 30
+alert   SecretReadByHand ( Loki ruler ): a person read a Secret through
+        the API; a record, not an attack alarm
+report  Monday's alert audit adds: changes outside Flux by resource, how
+        many from the phone, how many Secret reads
+```
+
+Not a Loki recording rule writing to Prometheus: that needs Prometheus's
+remote-write receiver, and every app allowed to query Prometheus could
+then write to it too.
+
 ### A performance budget on every pull request
 
 A PR that changes `backend/` or `frontend/` gets a comment with how much
