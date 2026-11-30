@@ -9,7 +9,8 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
-    "preact": "^10.26.4"
+    "preact": "^10.26.4",
+    "web-vitals": "^6.2.3"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.1",

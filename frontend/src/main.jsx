@@ -1273,6 +1273,32 @@ function TrafficSection({ apiBase }) {
           every 5 minutes, these from everything visitors actually asked for. Both have their own error budget and
           alerts.
         </p>
+        {t.rumViews > 0 && (
+          <>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px', marginTop: '24px' }}>
+              <StatTile
+                label="Page shown ( LCP )"
+                value={t.rumLcpP75 != null ? `${t.rumLcpP75.toFixed(1)} s` : '-'}
+                detail={`75th percentile, ${pct(t.rumLcpGood, 0)} within 2.5 s`}
+              />
+              <StatTile
+                label="Response to a click ( INP )"
+                value={t.rumInpP75 != null ? `${Math.round(t.rumInpP75 * 1000)} ms` : '-'}
+                detail={`75th percentile, ${pct(t.rumInpGood, 0)} within 200 ms`}
+              />
+              <StatTile
+                label="Page views measured"
+                value={Math.round(t.rumViews).toLocaleString('en-GB')}
+                detail="in the last 7 days"
+              />
+            </div>
+            <p style={p}>
+              These come from your browser, not the server: this page measures how it loads for you ( the Web Vitals )
+              and sends the numbers when you leave. No cookie, no id, nothing about you. SLO: 90% of page views within
+              Google's "good" for both.
+            </p>
+          </>
+        )}
       </Card>
     </section>
   )
@@ -2133,3 +2159,9 @@ function App() {
 }
 
 render(<App />, document.getElementById('app'))
+// Measuring the page mustn't slow it: the RUM code is its own chunk,
+// fetched once the page has loaded. web-vitals still sees LCP and the
+// rest, the browser keeps those entries ( buffered ).
+window.addEventListener('load', () =>
+  import('./rum.js').then((m) => m.startRUM(window.__STATUS_API_BASE__ || 'https://api-status.smega.eu')),
+)

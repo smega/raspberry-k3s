@@ -12,10 +12,15 @@
 #
 # The result is one comment on the PR, updated on each push, and the job
 # summary. A fork's PR has a read-only token: the summary has it all.
+#
+# Over budget on purpose ( a feature worth its bytes ): the label
+# perf-budget-accepted lets the check pass, and the comment says so, so
+# the decision stays on the PR for anyone to see.
 name: perf-budget
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - backend/**
       - frontend/**
@@ -89,6 +94,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'perf-budget-accepted') }}
+          OVER: ${{ steps.api.outputs.over == '1' || steps.web.outputs.over == '1' }}
         run: |
           {
             echo "<!-- perf-budget -->"
@@ -104,9 +111,16 @@ jobs:
             fi
             if [ -f web.md ]; then
               echo
-              echo "**Front end**, gzipped ( budget: +10% and +2 KB )"
+              echo "**Front end**, gzipped ( budget: +10% and +2 KB per row )"
               echo
               cat web.md
+            fi
+            if [ "$OVER" = true ] && [ "$ACCEPTED" = true ]; then
+              echo
+              echo "**Over budget, accepted** with the \`perf-budget-accepted\` label: the check passes."
+            elif [ "$OVER" = true ]; then
+              echo
+              echo "Over budget. If it is worth it, label the PR \`perf-budget-accepted\`."
             fi
           } > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
@@ -126,9 +140,13 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
           fi
 
+      # The label accepts being over budget, never a broken measurement.
       - name: Gate
         if: always()
+        env:
+          ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'perf-budget-accepted') }}
         run: |
+          [ "${{ steps.api.outputs.over }}" != 2 ] || { echo "the A/B run didn't complete ( see the API step )"; exit 1; }
+          [ "$ACCEPTED" != true ] || { echo "over budget or not, accepted by label"; exit 0; }
           [ "${{ steps.api.outputs.over }}" != 1 ] || { echo "status-api over its performance budget"; exit 1; }
           [ "${{ steps.web.outputs.over }}" != 1 ] || { echo "front end over its size budget"; exit 1; }
-          [ "${{ steps.api.outputs.over }}" != 2 ] || { echo "the A/B run didn't complete ( see the API step )"; exit 1; }

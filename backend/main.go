@@ -50,6 +50,8 @@ func main() {
 		c.Next()
 	})
 
+	router.POST("/api/rum", handleRUM)
+
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"ok":   true,
