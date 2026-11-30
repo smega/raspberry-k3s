@@ -357,6 +357,30 @@ The draft goes to the private repo, because it has exact times. The
 summary, the cause and the actions are still mine to write; the reviewed
 version lands in [postmortems/](postmortems/).
 
+### Real user monitoring
+
+Every other SLO here is measured at the server. These come from the
+visitors' browsers: the status page measures how it loaded for whoever
+opened it, the Core Web Vitals, and sends three numbers when the tab is
+hidden ( `frontend/src/rum.js`, `backend/rum.go` ):
+
+```
+collect  web-vitals in the browser: LCP ( main content shown ), INP ( a
+         click answered ), CLS ( layout jumps ); a chunk of its own,
+         fetched after the page has loaded, so measuring doesn't slow it
+send     one sendBeacon as text/plain ( no CORS preflight ) to POST
+         /api/rum; no cookie, no id, nothing about the visitor
+count    histograms in status-api, with Google's "good" limits as bucket
+         edges; only the real page's origin counts ( a preview would skew
+         it ), impossible values are dropped and counted as dropped
+SLO      slo/rum.yaml: 90% of page views within 2.5 s LCP and 200 ms INP,
+         30 days; no alerts ( a few dozen views a day ), shown on the page
+```
+
+The performance budget caught this change: 3.5 KB more JavaScript, fetched
+after load. It went in with the `perf-budget-accepted` label, which the
+budget's comment records.
+
 ### What I still do by hand
 
 GitOps means changes go through git, but some still don't: a `kubectl

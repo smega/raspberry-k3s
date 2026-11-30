@@ -1,0 +1,48 @@
+# SLOs from the visitors' browsers ( real user monitoring, backend/rum.go ):
+# how the status page loaded for the people who opened it, not how fast the
+# server answered. Google's "good" limits, for 90% of page views: the main
+# content within 2.5 s ( LCP ), a click answered within 200 ms ( INP ).
+#
+# No alerts: a status page has a few dozen views a day, so a bad hour is a
+# handful of slow phones, not an outage. The page shows these, and the
+# error budgets are in Grafana with the others.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: rum
+  namespace: public-demo
+  labels:
+    release: grafana
+spec:
+  service: rum
+  slos:
+    - name: lcp
+      objective: 90
+      description: "Page views whose main content showed within 2.5 s, measured in the browser."
+      sli:
+        events:
+          errorQuery: |
+            sum(increase(status_web_rum_lcp_seconds_count[{{.window}}]))
+              - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[{{.window}}]))
+          totalQuery: sum(increase(status_web_rum_lcp_seconds_count[{{.window}}]))
+      alerting:
+        name: RumLcp
+        pageAlert:
+          disable: true
+        ticketAlert:
+          disable: true
+    - name: inp
+      objective: 90
+      description: "Page views whose slowest interaction was answered within 200 ms, measured in the browser."
+      sli:
+        events:
+          errorQuery: |
+            sum(increase(status_web_rum_inp_seconds_count[{{.window}}]))
+              - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[{{.window}}]))
+          totalQuery: sum(increase(status_web_rum_inp_seconds_count[{{.window}}]))
+      alerting:
+        name: RumInp
+        pageAlert:
+          disable: true
+        ticketAlert:
+          disable: true

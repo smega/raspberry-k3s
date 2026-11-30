@@ -14,6 +14,324 @@ metadata:
     app.kubernetes.io/component: SLO
     app.kubernetes.io/managed-by: sloth
     release: grafana
+  name: rum
+  namespace: public-demo
+spec:
+  groups:
+  - name: sloth-slo-sli-recordings-rum-lcp
+    rules:
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[5m]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[5m]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[5m])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 5m
+      record: slo:sli_error:ratio_rate5m
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[30m]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[30m]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[30m])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 30m
+      record: slo:sli_error:ratio_rate30m
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[1h]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[1h]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[1h])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 1h
+      record: slo:sli_error:ratio_rate1h
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[2h]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[2h]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[2h])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 2h
+      record: slo:sli_error:ratio_rate2h
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[6h]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[6h]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[6h])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 6h
+      record: slo:sli_error:ratio_rate6h
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[1d]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[1d]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[1d])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 1d
+      record: slo:sli_error:ratio_rate1d
+    - expr: |
+        (sum(increase(status_web_rum_lcp_seconds_count[3d]))
+          - sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[3d]))
+        )
+        /
+        (sum(increase(status_web_rum_lcp_seconds_count[3d])))
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 3d
+      record: slo:sli_error:ratio_rate3d
+    - expr: |
+        sum_over_time(slo:sli_error:ratio_rate5m{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}[30d])
+        / ignoring (sloth_window)
+        count_over_time(slo:sli_error:ratio_rate5m{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}[30d])
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_window: 30d
+      record: slo:sli_error:ratio_rate30d
+  - name: sloth-slo-meta-recordings-rum-lcp
+    rules:
+    - expr: vector(0.9)
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:objective:ratio
+    - expr: vector(1-0.9)
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:error_budget:ratio
+    - expr: vector(30)
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:time_period:days
+    - expr: |
+        slo:sli_error:ratio_rate5m{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:current_burn_rate:ratio
+    - expr: |
+        slo:sli_error:ratio_rate30d{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="rum-lcp", sloth_service="rum", sloth_slo="lcp"}
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:period_burn_rate:ratio
+    - expr: 1 - slo:period_burn_rate:ratio{sloth_id="rum-lcp", sloth_service="rum",
+        sloth_slo="lcp"}
+      labels:
+        sloth_id: rum-lcp
+        sloth_service: rum
+        sloth_slo: lcp
+      record: slo:period_error_budget_remaining:ratio
+    - expr: vector(1)
+      labels:
+        sloth_id: rum-lcp
+        sloth_mode: cli-gen-k8s
+        sloth_objective: "90"
+        sloth_service: rum
+        sloth_slo: lcp
+        sloth_spec: sloth.slok.dev/v1
+        sloth_version: v0.16.0
+      record: sloth_slo_info
+  - name: sloth-slo-sli-recordings-rum-inp
+    rules:
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[5m]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[5m]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[5m])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 5m
+      record: slo:sli_error:ratio_rate5m
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[30m]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[30m]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[30m])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 30m
+      record: slo:sli_error:ratio_rate30m
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[1h]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[1h]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[1h])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 1h
+      record: slo:sli_error:ratio_rate1h
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[2h]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[2h]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[2h])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 2h
+      record: slo:sli_error:ratio_rate2h
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[6h]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[6h]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[6h])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 6h
+      record: slo:sli_error:ratio_rate6h
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[1d]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[1d]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[1d])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 1d
+      record: slo:sli_error:ratio_rate1d
+    - expr: |
+        (sum(increase(status_web_rum_inp_seconds_count[3d]))
+          - sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[3d]))
+        )
+        /
+        (sum(increase(status_web_rum_inp_seconds_count[3d])))
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 3d
+      record: slo:sli_error:ratio_rate3d
+    - expr: |
+        sum_over_time(slo:sli_error:ratio_rate5m{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}[30d])
+        / ignoring (sloth_window)
+        count_over_time(slo:sli_error:ratio_rate5m{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}[30d])
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_window: 30d
+      record: slo:sli_error:ratio_rate30d
+  - name: sloth-slo-meta-recordings-rum-inp
+    rules:
+    - expr: vector(0.9)
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:objective:ratio
+    - expr: vector(1-0.9)
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:error_budget:ratio
+    - expr: vector(30)
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:time_period:days
+    - expr: |
+        slo:sli_error:ratio_rate5m{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:current_burn_rate:ratio
+    - expr: |
+        slo:sli_error:ratio_rate30d{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="rum-inp", sloth_service="rum", sloth_slo="inp"}
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:period_burn_rate:ratio
+    - expr: 1 - slo:period_burn_rate:ratio{sloth_id="rum-inp", sloth_service="rum",
+        sloth_slo="inp"}
+      labels:
+        sloth_id: rum-inp
+        sloth_service: rum
+        sloth_slo: inp
+      record: slo:period_error_budget_remaining:ratio
+    - expr: vector(1)
+      labels:
+        sloth_id: rum-inp
+        sloth_mode: cli-gen-k8s
+        sloth_objective: "90"
+        sloth_service: rum
+        sloth_slo: inp
+        sloth_spec: sloth.slok.dev/v1
+        sloth_version: v0.16.0
+      record: sloth_slo_info
+
+---
+# Code generated by Sloth (v0.16.0): https://github.com/slok/sloth.
+# DO NOT EDIT.
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    app.kubernetes.io/component: SLO
+    app.kubernetes.io/managed-by: sloth
+    release: grafana
   name: status-checks
   namespace: public-demo
 spec:

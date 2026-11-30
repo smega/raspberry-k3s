@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"sync"
 	"time"
 )
@@ -22,6 +23,14 @@ const (
 	// The first scrape of Kong's metrics in the window: before 2026-11-21
 	// there were none, so "the last 24 hours" may be shorter.
 	trafficSince = `min_over_time(timestamp(sum(kong_http_requests_total))[24h:10m])`
+
+	// Real users ( rum.go ), over 7 days: a status page has few visitors,
+	// a day would be a handful of numbers.
+	rumViews   = `sum(increase(status_web_rum_lcp_seconds_count[7d]))`
+	rumLcpP75  = `histogram_quantile(0.75, sum by (le) (increase(status_web_rum_lcp_seconds_bucket[7d])))`
+	rumInpP75  = `histogram_quantile(0.75, sum by (le) (increase(status_web_rum_inp_seconds_bucket[7d])))`
+	rumLcpGood = `sum(increase(status_web_rum_lcp_seconds_bucket{le="2.5"}[7d])) / sum(increase(status_web_rum_lcp_seconds_count[7d]))`
+	rumInpGood = `sum(increase(status_web_rum_inp_seconds_bucket{le="0.2"}[7d])) / sum(increase(status_web_rum_inp_seconds_count[7d]))`
 )
 
 type trafficInfo struct {
@@ -34,6 +43,14 @@ type trafficInfo struct {
 	PageFastRatio *float64 `json:"pageFastRatio"`
 	Since         *int64   `json:"since"`
 	WindowHours   int      `json:"windowHours"`
+	// From the visitors' browsers, 7 days ( rum.go ): page views measured,
+	// the 75th percentile LCP and INP in seconds, and the share within
+	// Google's "good" ( 2.5 s, 200 ms ).
+	RumViews   *float64 `json:"rumViews"`
+	RumLcpP75  *float64 `json:"rumLcpP75"`
+	RumInpP75  *float64 `json:"rumInpP75"`
+	RumLcpGood *float64 `json:"rumLcpGood"`
+	RumInpGood *float64 `json:"rumInpGood"`
 }
 
 func (p *promClient) traffic(ctx context.Context) (*trafficInfo, error) {
@@ -56,6 +73,13 @@ func (p *promClient) traffic(ctx context.Context) (*trafficInfo, error) {
 	}
 	info.PageP95Ms = p.scalar(ctx, trafficPageP95)
 	info.PageFastRatio = p.scalar(ctx, trafficPageFast)
+	info.RumViews = p.scalar(ctx, rumViews)
+	if info.RumViews != nil && *info.RumViews > 0 {
+		info.RumLcpP75 = finite(p.scalar(ctx, rumLcpP75))
+		info.RumInpP75 = finite(p.scalar(ctx, rumInpP75))
+		info.RumLcpGood = finite(p.scalar(ctx, rumLcpGood))
+		info.RumInpGood = finite(p.scalar(ctx, rumInpGood))
+	}
 	if since := p.scalar(ctx, trafficSince); since != nil {
 		s := int64(*since)
 		info.Since = &s
@@ -83,4 +107,13 @@ func (c *trafficCache) get(ctx context.Context) (*trafficInfo, error) {
 	}
 	c.last, c.fetched = resp, time.Now()
 	return resp, nil
+}
+
+// finite drops NaN and ±Inf ( a quantile of an empty histogram ), which
+// JSON can't carry.
+func finite(v *float64) *float64 {
+	if v == nil || math.IsNaN(*v) || math.IsInf(*v, 0) {
+		return nil
+	}
+	return v
 }
