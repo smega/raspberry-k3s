@@ -43,6 +43,7 @@ webhook, so the alert itself never waits for it or depends on it.
 | [PolicyWebhookFailingOpen](PolicyWebhookFailingOpen.md) | warning | `monitoring/policy-webhook-rules.yaml` |
 | [RegistryDown](RegistryDown.md) | critical | `monitoring/registry-probe.yaml` |
 | [RegistryProbeMissing](RegistryDown.md) | warning | `monitoring/registry-probe.yaml` |
+| [SecretReadByHand](SecretReadByHand.md) | warning | `observability/loki-rules.yaml` |
 | [NodeCannotStartContainers](NodeCannotStartContainers.md) | warning | `monitoring/node-runtime-rules.yaml` |
 | [NodeClockOff](NodeClockOff.md) | warning | `monitoring/node-clock-rules.yaml` |
 | [ClusterDNSDown](ClusterDNSDown.md) | critical | `monitoring/dns-probe.yaml` |

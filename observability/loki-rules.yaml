@@ -55,6 +55,26 @@ data:
               description: >-
                 Our own Python code ( the status checker, pi-temp-led ) raised
                 an exception that reached the log in the last 10 minutes.
+          # A person read a Secret ( kubectl get / list / watch as
+          # system:admin ), from the API audit log ( audit-log-tail.yaml ).
+          # Not an attack alarm, a record: keys only or not, the values
+          # passed through someone's terminal.
+          - alert: SecretReadByHand
+            expr: >-
+              sum by (objectRef_namespace, objectRef_name, verb, user_username) (count_over_time(
+                {namespace="kube-system", app="audit-log-tail"} | json
+                  | objectRef_resource="secrets" | verb=~"get|list|watch" [5m]
+              )) > 0
+            labels:
+              severity: warning
+              source: loki
+            annotations:
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/SecretReadByHand.md
+              summary: "{{ $labels.user_username }} read Secrets by hand: {{ $labels.verb }} {{ $labels.objectRef_namespace }}/{{ $labels.objectRef_name }}"
+              description: >-
+                Someone with the admin certificate read Secrets directly in
+                the last 5 minutes. Expected while debugging; otherwise, who
+                had the kubeconfig?
           - alert: LogConnectionErrors
             expr: >-
               sum by (namespace, pod) (count_over_time(
