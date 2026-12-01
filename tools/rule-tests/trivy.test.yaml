@@ -1,0 +1,29 @@
+# Run with tools/rule-tests/run.sh. The accepted risks hold until
+# 2027-01-31; promtool's clock starts at 1970, so they are in force here.
+rule_files: [trivy.rules.yaml]
+evaluation_interval: 1m
+tests:
+  # An accepted image stays quiet; the same image at another tag, and any
+  # other third-party image, still fires.
+  - interval: 1m
+    input_series:
+      - series: 'trivy_image_vulnerabilities{namespace="flagger-system",image_registry="ghcr.io",image_repository="fluxcd/flagger-loadtester",image_tag="0.39.0",severity="Critical"}'
+        values: '3x90'
+      - series: 'trivy_image_vulnerabilities{namespace="cosign-system",image_registry="ghcr.io",image_repository="sigstore/policy-controller/policy-controller",severity="Critical"}'
+        values: '2x90'
+      - series: 'trivy_image_vulnerabilities{namespace="flagger-system",image_registry="ghcr.io",image_repository="fluxcd/flagger-loadtester",image_tag="0.40.0",severity="Critical"}'
+        values: '1x90'
+      - series: 'trivy_image_vulnerabilities{namespace="trivy-system",image_registry="mirror.gcr.io",image_repository="aquasec/trivy",image_tag="0.77.0",severity="Critical"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: ThirdPartyImageCriticalFixable
+        exp_alerts:
+          - exp_labels: {severity: info, namespace: flagger-system, image_registry: ghcr.io, image_repository: fluxcd/flagger-loadtester, image_tag: "0.40.0"}
+            exp_annotations:
+              summary: "fluxcd/flagger-loadtester ( third party ) has fixable CRITICAL vulnerabilities"
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/ImageVulnerabilityFixable.md
+          - exp_labels: {severity: info, namespace: trivy-system, image_registry: mirror.gcr.io, image_repository: aquasec/trivy, image_tag: "0.77.0"}
+            exp_annotations:
+              summary: "aquasec/trivy ( third party ) has fixable CRITICAL vulnerabilities"
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/ImageVulnerabilityFixable.md

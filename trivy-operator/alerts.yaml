@@ -8,6 +8,16 @@
 #                                   release fixes it, and Renovate opens
 #                                   that PR anyway; info, not paged
 #
+# Accepted risks: third-party images with no usable fix yet, left out of
+# ThirdPartyImageCriticalFixable until a date, then it fires again for a
+# fresh look. Why each one is in the runbook ( ImageVulnerabilityFixable.md,
+# "Accepted risks" ). Until 2027-01-31 ( 1801353600 ):
+#   fluxcd/flagger-loadtester 0.39.0   grpc authz, Go crypto/tls; no newer
+#                                      release, in-cluster smoke tests only
+#   sigstore/policy-controller         grpc authz, Go crypto/tls; v0.15.1
+#                                      fixes them but brings a CRITICAL of
+#                                      its own, and the chart is at 0.13.1
+#
 # `for: 1h`: a report is replaced while its image is rescanned, which
 # shouldn't count as news.
 apiVersion: monitoring.coreos.com/v1
@@ -42,6 +52,13 @@ spec:
             max by (namespace, image_registry, image_repository, image_tag) (
               trivy_image_vulnerabilities{image_registry!="registry.smdoes.eu", severity="Critical"}
             ) > 0
+            unless on (image_repository, image_tag) (
+                label_replace(label_replace(vector(time()) < 1801353600,
+                  "image_repository", "fluxcd/flagger-loadtester", "", ""), "image_tag", "0.39.0", "", "")
+              or
+                label_replace(vector(time()) < 1801353600,
+                  "image_repository", "sigstore/policy-controller/policy-controller", "", "")
+            )
           for: 1h
           labels:
             severity: info
