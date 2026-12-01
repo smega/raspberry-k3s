@@ -1,6 +1,55 @@
 [
   {
     "date": "2026-11-29",
+    "scenario": "dependency-sigstore",
+    "title": "The public signing service unreachable",
+    "result": "pass",
+    "runs": 2,
+    "measured": "Every packet to Sigstore's public services dropped for 10 minutes while new pods of mine started and had their signatures checked. 20 of 20 were admitted, the slowest in 1 second: the signatures are verified offline from the bundles stored next to the images.",
+    "found": "The first run passed too, but the check behind it had quietly failed open a few times in that window: the admission webhook, throttled at its CPU limit, ran past the API server's timeout, and a timeout lets the pod in unchecked. That came to hundreds of unchecked objects a day.",
+    "fix": "More CPU for the webhook, an alert when it fails open, and CI no longer signs an image again that is signed already. The rerun had 0 fail-opens, and the script now fails a run with any."
+  },
+  {
+    "date": "2026-11-29",
+    "scenario": "dependency-zot",
+    "title": "My own image registry down",
+    "result": "fail-then-pass",
+    "runs": 3,
+    "measured": "The private registry stopped for 5-10 minutes while a new pod of mine started and a new release of this page went out.",
+    "found": "Every new pod of mine was refused, even with its image already on the node: the signature check reads signatures from the registry. No alert said the registry was down. With the check switched off by hand, the canary still failed: it landed on a node that didn't have the image, and there was nowhere else to pull it from.",
+    "fix": "A probe and an alert for the registry ( it fired after about 4 minutes in the rerun ), a tested break-glass script that turns the check to warn-only and back, and k3s's embedded registry, so the nodes pull images from each other. Third run: the release went out with the registry down, and a node pulled a deleted image from its peers in 12 seconds."
+  },
+  {
+    "date": "2026-11-29",
+    "scenario": "dependency-clock",
+    "title": "One node's clock 10 minutes fast",
+    "result": "finding",
+    "runs": 1,
+    "measured": "A worker's clock set 10 minutes ahead, with time sync stopped, for 12 minutes. Prometheus saw the skew right away, nothing in the cluster broke, and the clock was right again as soon as sync restarted.",
+    "found": "The stock clock skew alert never fired: it reads the kernel's estimate of its own error, not the difference from real time. Only \"clock not synchronising\" fired, after 10 minutes.",
+    "fix": "My own alert that compares the node's clock with Prometheus's, at more than 5 seconds for 5 minutes."
+  },
+  {
+    "date": "2026-11-29",
+    "scenario": "dependency-github",
+    "title": "GitHub unreachable",
+    "result": "pass",
+    "runs": 1,
+    "measured": "Every packet to GitHub dropped for 10 minutes. Flux reported its source not ready within 30 seconds, the notification arrived, nothing running was affected, and everything was in sync again 40 seconds after.",
+    "found": "17 cases of an image from GitHub's registry not present on a node: with GitHub down, those pods couldn't have moved there. Still open."
+  },
+  {
+    "date": "2026-11-29",
+    "scenario": "dependency-ntfy",
+    "title": "The push notification service unreachable",
+    "result": "fail",
+    "runs": 1,
+    "measured": "Every packet to ntfy, the service that pushes alerts to my phone, dropped for 12 minutes, with a test alert firing.",
+    "found": "Alertmanager noticed its failed sends after 6 minutes and raised an alert about it after 11, sent to ntfy, so nobody was told. Every alert path of the cluster ends at ntfy. The test alert arrived about 15 minutes late, at the next retry. Also found: one service logged the notification address, and another dropped its alert diagnostics for good when the send failed.",
+    "fix": "A second channel: the VPS reads a check message back from ntfy every 5 minutes and sends an email from its own mail server when none has arrived for 45 minutes. The log line is gone and the diagnostics are retried."
+  },
+  {
+    "date": "2026-11-29",
     "scenario": "overload",
     "title": "One client asks for far more than the cluster serves",
     "result": "fail-then-pass",
