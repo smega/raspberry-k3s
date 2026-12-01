@@ -44,6 +44,11 @@ trivyOperator:
               k8s-app: kube-dns
 
 trivy:
+  # Newer than the chart's default ( 0.76.1, with a fixable CRITICAL in
+  # brotli-libs, 2026-12-01 ). Remove when a trivy-operator chart ships
+  # 0.77.0 or later: Renovate bumps the chart, not this line.
+  image:
+    tag: 0.77.0
   # The database ( ~1 GB unpacked, refreshed daily ) in an emptyDir, not a
   # PersistentVolume that would pin the server to one node's SD card; a
   # restart downloads it again ( ~60 MB ).
