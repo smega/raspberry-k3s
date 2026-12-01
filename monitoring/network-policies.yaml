@@ -11,6 +11,8 @@
 #   Grafana 3000     anyone: it is reached over Tailscale through a
 #                    NodePort, whose source address depends on the node,
 #                    and it has its own login
+#   Alertmanager     bristol-phats only, the desk console
+#     9093           ( alertmanager-desk.yaml )
 #
 # The API server runs on kube-master: to a pod on another node its
 # requests come from the node address or, over flannel, from 10.42.0.0.
@@ -164,3 +166,22 @@ spec:
               app: phone-actions
       ports:
         - { protocol: TCP, port: 8080 }
+---
+# The desk console ( alertmanager-desk.yaml ): only bristol-phats's
+# Tailscale address, through the NodePort with externalTrafficPolicy Local.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alertmanager-from-desk
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: alertmanager
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 100.112.215.94/32
+      ports:
+        - { protocol: TCP, port: 9093 }

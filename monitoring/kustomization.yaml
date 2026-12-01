@@ -22,6 +22,7 @@ resources:
   - capacity-rules.yaml
   - alert-diagnostics.yaml
   - network-policies.yaml
+  - alertmanager-desk.yaml
 configMapGenerator:
   - name: kube-prometheus-stack-values
     namespace: monitoring
