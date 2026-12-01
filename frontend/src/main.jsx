@@ -1567,7 +1567,8 @@ function HowItWorksSection({ apiBase }) {
               RunGuard
             </a>
             , my own heartbeat monitor, which runs outside the cluster and alerts when they stop. The cluster checks
-            the VPS in return. Logs and traces from the API and the checker go to Loki and Tempo, so a slow request
+            the VPS in return. Every one of those alerts reaches me through ntfy, so the VPS also reads a check message
+            back from ntfy every 5 minutes and sends an email when none has arrived for 45. Logs and traces from the API and the checker go to Loki and Tempo, so a slow request
             can be followed from its log line to its trace.
           </p>
           <p style={{ ...p, margin: '12px 0 0' }}>
@@ -1583,7 +1584,8 @@ function HowItWorksSection({ apiBase }) {
             <strong style={{ color: INK_PRIMARY }}>Built, scanned and signed.</strong> GitHub Actions builds each
             image for arm64, scans it with Trivy, where a fixable critical vulnerability stops the build, and pushes
             it to a private registry with a signature and an SBOM. Flux notices the new tag, writes it into the repo and
-            applies it. The cluster refuses to run an image whose signature it can't verify.
+            applies it. The cluster checks the signature before it starts any of my images and refuses one it can't
+            verify. If the check itself times out, the pod is let in and an alert says so.
           </p>
           <p style={{ ...p, margin: 0 }}>
             <strong style={{ color: INK_PRIMARY }}>New versions go out as canaries.</strong> A new build of this page
