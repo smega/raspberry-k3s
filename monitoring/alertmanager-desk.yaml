@@ -1,0 +1,27 @@
+# Alertmanager for the desk console: bristol-phats, a Pi Zero next to the
+# cluster with small LED displays and touch pads ( infra
+# projects/bristol-phats ). It shows the firing alerts and can silence one
+# for an hour, so it needs the API itself, not just a count.
+#
+# A NodePort over Tailscale, and only that Pi's Tailscale address may
+# connect ( NetworkPolicy alertmanager-from-desk in network-policies.yaml ).
+# externalTrafficPolicy Local keeps that source address: the connection
+# has to reach a node running an Alertmanager, so the Pi tries each node
+# in turn. Granting this means the Pi can silence alerts; silences expire
+# and Alertmanager keeps who made them ( createdBy: bristol-phats ).
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-desk
+  namespace: monitoring
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: alertmanager
+    alertmanager: grafana-kube-prometheus-st-alertmanager
+  ports:
+    - name: http
+      port: 9093
+      targetPort: 9093
+      nodePort: 30993
