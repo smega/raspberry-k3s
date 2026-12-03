@@ -71,7 +71,8 @@ spec:
               memory: 16Mi
             limits:
               cpu: 50m
-              memory: 32Mi
+              # 17-21 Mi with the state LED's poller ( 2026-12-03 ).
+              memory: 48Mi
       volumes:
         - name: gpiomem
           hostPath:
