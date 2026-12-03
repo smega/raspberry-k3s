@@ -1,22 +1,57 @@
 #!/usr/bin/env python3
-"""CPU-load (or temperature) to RGB LED driver.
+"""CPU-load (or temperature) to RGB LED driver, plus a node-state LED.
 
 Reads this node's own CPU load (default) or CPU temperature and drives an
 RGB LED on GPIO (BCM pins, default 12/16/20) through a blue (idle/cold) ->
 red (busy/hot) gradient via software PWM. Originally a bash/Python experiment from ~2018-2019 on the
 same 4-Pi cluster - rewritten to run as a Kubernetes DaemonSet, one instance
 per node, each driving its own physically-attached LED.
+
+A second RGB LED (BCM 18/23/24, header pins 12-18: the same R, GND, G, B
+order as the first one's pins 32-38, ten pins further up) shows what the
+cluster thinks of this node: see node_state.py and STATE_LOOKS below.
 """
 
+import datetime
+import math
 import os
 import signal
 import time
+import zoneinfo
 
 import RPi.GPIO as GPIO
+
+import node_state
 
 RED_PIN = int(os.environ.get("LED_RED_PIN", "12"))
 GREEN_PIN = int(os.environ.get("LED_GREEN_PIN", "16"))
 BLUE_PIN = int(os.environ.get("LED_BLUE_PIN", "20"))
+
+STATE_RED_PIN = int(os.environ.get("STATE_LED_RED_PIN", "18"))
+STATE_GREEN_PIN = int(os.environ.get("STATE_LED_GREEN_PIN", "23"))
+STATE_BLUE_PIN = int(os.environ.get("STATE_LED_BLUE_PIN", "24"))
+STATE_LED = os.environ.get("STATE_LED", "1") == "1"
+
+# The state LED's colour per node_state state, and how it moves:
+# "steady", "blink" ( 1 Hz ) or "pulse" ( a slow 3 s breath ).
+STATE_LOOKS = {
+    "critical": ((100, 0, 0), "blink"),
+    "warning": ((100, 30, 0), "steady"),    # amber
+    "experiment": ((60, 0, 100), "pulse"),  # purple: game day or canary
+    "maintenance": ((0, 0, 100), "steady"),
+    "ok": ((0, 8, 0), "steady"),            # dim green
+    "unknown": ((4, 4, 4), "steady"),       # dim white: no answer from the cluster
+}
+
+# Both LEDs at NIGHT_LEVEL of their brightness between these UK hours.
+NIGHT_FROM = int(os.environ.get("LED_NIGHT_FROM", "23"))
+NIGHT_TO = int(os.environ.get("LED_NIGHT_TO", "7"))
+NIGHT_LEVEL = float(os.environ.get("LED_NIGHT_LEVEL", "0.15"))
+UK = zoneinfo.ZoneInfo("Europe/London")
+
+# The loop runs at this rate for the blink and the pulse; the CPU reading
+# still happens every POLL_SECONDS.
+TICK_SECONDS = 0.1
 
 # What the color follows: "load" (CPU utilisation, default) or "temp".
 SOURCE = os.environ.get("LED_SOURCE", "load")
@@ -95,36 +130,70 @@ def temp_to_frac(temp_c):
     return max(0.0, min(1.0, frac))
 
 
+def night_level(now=None):
+    hour = (now or datetime.datetime.now(UK)).hour
+    at_night = hour >= NIGHT_FROM or hour < NIGHT_TO if NIGHT_FROM > NIGHT_TO else NIGHT_FROM <= hour < NIGHT_TO
+    return NIGHT_LEVEL if at_night else 1.0
+
+
+def state_duty_cycles(state, t):
+    """The state LED's ( red, green, blue ) at time t ( seconds )."""
+    (red, green, blue), motion = STATE_LOOKS[state]
+    if motion == "blink":
+        level = 1.0 if t % 1.0 < 0.5 else 0.0
+    elif motion == "pulse":
+        level = 0.15 + 0.85 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 3.0))
+    else:
+        level = 1.0
+    return red * level, green * level, blue * level
+
+
 def frac_to_duty_cycles(frac):
     """0 -> full blue, 1 -> full red; no green, a straight two-color blend."""
     red = frac * 100
     blue = (1.0 - frac) * 100
     green = 0.0
-
-    if COMMON_ANODE:
-        red, green, blue = 100 - red, 100 - green, 100 - blue
-
     return red, green, blue
+
+
+class RGBLed:
+    """Three software-PWM pins; set() takes common-cathode duty cycles."""
+
+    def __init__(self, red_pin, green_pin, blue_pin):
+        self.pins = (red_pin, green_pin, blue_pin)
+        self.pwms = []
+        for pin in self.pins:
+            GPIO.setup(pin, GPIO.OUT)
+            pwm = GPIO.PWM(pin, PWM_FREQ_HZ)
+            pwm.start(100 if COMMON_ANODE else 0)
+            self.pwms.append(pwm)
+        self.last = None
+
+    def set(self, red, green, blue, level=1.0):
+        duties = tuple(round(d * level, 1) for d in (red, green, blue))
+        if duties == self.last:  # most ticks change nothing
+            return
+        self.last = duties
+        for pwm, duty in zip(self.pwms, duties):
+            pwm.ChangeDutyCycle(100 - duty if COMMON_ANODE else duty)
+
+    def stop(self):
+        for pwm in self.pwms:
+            pwm.stop()
 
 
 def main():
     GPIO.setmode(GPIO.BCM)
     GPIO.setwarnings(False)
-    GPIO.setup(RED_PIN, GPIO.OUT)
-    GPIO.setup(GREEN_PIN, GPIO.OUT)
-    GPIO.setup(BLUE_PIN, GPIO.OUT)
-
-    red_pwm = GPIO.PWM(RED_PIN, PWM_FREQ_HZ)
-    green_pwm = GPIO.PWM(GREEN_PIN, PWM_FREQ_HZ)
-    blue_pwm = GPIO.PWM(BLUE_PIN, PWM_FREQ_HZ)
-    red_pwm.start(0)
-    green_pwm.start(0)
-    blue_pwm.start(0)
+    leds = [RGBLed(RED_PIN, GREEN_PIN, BLUE_PIN)]
+    if STATE_LED:
+        leds.append(RGBLed(STATE_RED_PIN, STATE_GREEN_PIN, STATE_BLUE_PIN))
+    cpu_led = leds[0]
+    state_led = leds[1] if STATE_LED else None
 
     def shutdown(signum, frame):
-        red_pwm.stop()
-        green_pwm.stop()
-        blue_pwm.stop()
+        for led in leds:
+            led.stop()
         GPIO.cleanup()
         # Not sys.exit: at interpreter exit each PWM's __del__ calls stop()
         # again on the chip cleanup() just closed, and logs a TypeError
@@ -135,45 +204,54 @@ def main():
     signal.signal(signal.SIGINT, shutdown)
 
     node = os.environ.get("NODE_NAME", "unknown-node")
+
+    def log(msg):
+        print(f"[{node}] {msg}", flush=True)
+
     if SOURCE == "temp":
-        print(f"[{node}] watching {THERMAL_ZONE}, {TEMP_MIN_C}C=blue .. {TEMP_MAX_C}C=red", flush=True)
+        log(f"watching {THERMAL_ZONE}, {TEMP_MIN_C}C=blue .. {TEMP_MAX_C}C=red")
     else:
-        print(f"[{node}] watching CPU load, curve={LOAD_CURVE} smoothing={LOAD_SMOOTHING}, idle=blue .. 100%=red", flush=True)
+        log(f"watching CPU load, curve={LOAD_CURVE} smoothing={LOAD_SMOOTHING}, idle=blue .. 100%=red")
 
-    def set_pwm(red, green, blue):
-        if COMMON_ANODE:
-            red, green, blue = 100 - red, 100 - green, 100 - blue
-        red_pwm.ChangeDutyCycle(red)
-        green_pwm.ChangeDutyCycle(green)
-        blue_pwm.ChangeDutyCycle(blue)
-
+    # Both LEDs step through the colours together, so one look checks both.
     if SELFTEST_SECONDS > 0:
-        for label, (r, g, b) in [
-            ("RED", (100, 0, 0)),
-            ("GREEN", (0, 100, 0)),
-            ("BLUE", (0, 0, 100)),
-            ("OFF", (0, 0, 0)),
-        ]:
-            print(f"[{node}] selftest: {label} pin={RED_PIN if label == 'RED' else GREEN_PIN if label == 'GREEN' else BLUE_PIN if label == 'BLUE' else '-'}", flush=True)
-            set_pwm(r, g, b)
+        for label, index in [("RED", 0), ("GREEN", 1), ("BLUE", 2), ("OFF", None)]:
+            pins = " ".join(f"pin={led.pins[index]}" for led in leds) if index is not None else "-"
+            log(f"selftest: {label} {pins}")
+            duties = [100 if i == index else 0 for i in range(3)]
+            for led in leds:
+                led.set(*duties)
             time.sleep(SELFTEST_SECONDS)
 
+    watcher = None
+    if STATE_LED:
+        log(f"state LED on pins {STATE_RED_PIN}/{STATE_GREEN_PIN}/{STATE_BLUE_PIN}")
+        watcher = node_state.NodeStateWatcher(node, log)
+        watcher.start()
+
     meter = LoadMeter() if SOURCE != "temp" else None
+    cpu_duties = (0, 0, 100)
+    next_reading = time.monotonic() + POLL_SECONDS
     while True:
-        time.sleep(POLL_SECONDS)
-        if meter:
-            load = meter.read()
-            frac = load_to_frac(load)
-            reading = f"load={load * 100:.0f}%"
-        else:
-            temp_c = read_cpu_temp_c()
-            frac = temp_to_frac(temp_c)
-            reading = f"cpu={temp_c:.1f}C"
-        red, green, blue = frac_to_duty_cycles(frac)
-        red_pwm.ChangeDutyCycle(red)
-        green_pwm.ChangeDutyCycle(green)
-        blue_pwm.ChangeDutyCycle(blue)
-        print(f"[{node}] {reading} red={red:.0f} green={green:.0f} blue={blue:.0f}", flush=True)
+        time.sleep(TICK_SECONDS)
+        now = time.monotonic()
+        level = night_level()
+        if now >= next_reading:
+            next_reading += POLL_SECONDS
+            if meter:
+                load = meter.read()
+                frac = load_to_frac(load)
+                reading = f"load={load * 100:.0f}%"
+            else:
+                temp_c = read_cpu_temp_c()
+                frac = temp_to_frac(temp_c)
+                reading = f"cpu={temp_c:.1f}C"
+            cpu_duties = frac_to_duty_cycles(frac)
+            red, green, blue = cpu_duties
+            log(f"{reading} red={red:.0f} green={green:.0f} blue={blue:.0f}")
+        cpu_led.set(*cpu_duties, level=level)
+        if state_led:
+            state_led.set(*state_duty_cycles(watcher.current()[0], now), level=level)
 
 
 if __name__ == "__main__":

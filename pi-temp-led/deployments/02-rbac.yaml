@@ -1,0 +1,38 @@
+# The state LED ( app/node_state.py ) reads its own node, Flagger canaries
+# and the pods of a canary's target. Read-only; nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pi-temp-led
+  namespace: cpu-led
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pi-temp-led
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get]
+  - apiGroups: [flagger.app]
+    resources: [canaries]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pi-temp-led
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pi-temp-led
+subjects:
+  - kind: ServiceAccount
+    name: pi-temp-led
+    namespace: cpu-led

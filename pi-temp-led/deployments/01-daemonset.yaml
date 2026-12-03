@@ -12,7 +12,9 @@ spec:
       labels:
         app: pi-temp-led
     spec:
-      automountServiceAccountToken: false
+      # The state LED reads the API ( read-only, 02-rbac.yaml ).
+      serviceAccountName: pi-temp-led
+      automountServiceAccountToken: true
       # Runs on every node, including the control-plane one -- tolerations
       # here cover clusters where that node is tainted; harmless no-ops
       # if it isn't.
@@ -28,8 +30,8 @@ spec:
           image: registry.smdoes.eu/raspberry/pi-temp-led:main-1795982227-164d7a5 # {"$imagepolicy": "flux-system:pi-temp-led"}
           imagePullPolicy: IfNotPresent
           # GPIO access needs real hardware device access -- simplest
-          # reliable way to get it on a home cluster. Not internet-facing,
-          # no K8s API access (automountServiceAccountToken is off above).
+          # reliable way to get it on a home cluster. Not internet-facing;
+          # its API token can only read ( 02-rbac.yaml ).
           securityContext:
             privileged: true
           env:
@@ -53,6 +55,10 @@ spec:
             #   value: "1"
             - name: LED_SELFTEST_SECONDS
               value: "8"
+            # The second LED, node state ( app/node_state.py ): BCM
+            # 18/23/24 by default, header pins 12-18. STATE_LED=0 turns it off.
+            # - name: STATE_LED
+            #   value: "0"
           volumeMounts:
             - name: gpiomem
               mountPath: /dev/gpiomem
