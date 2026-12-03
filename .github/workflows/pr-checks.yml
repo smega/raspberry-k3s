@@ -18,6 +18,7 @@ on:
       - phone-actions/**
       - pi-temp-led/Dockerfile
       - pi-temp-led/app/**
+      - pi-temp-led/tests/**
       - .github/workflows/build-image.yml
       - .github/workflows/pr-checks.yml
 
@@ -72,6 +73,7 @@ jobs:
               - *shared
               - pi-temp-led/Dockerfile
               - pi-temp-led/app/**
+              - pi-temp-led/tests/**
 
   status-web:
     needs: changes

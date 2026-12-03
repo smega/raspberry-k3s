@@ -21,6 +21,7 @@ on:
       - phone-actions/Dockerfile
       - pi-temp-led/Dockerfile
       - pi-temp-led/app/**
+      - pi-temp-led/tests/**
       - .github/workflows/images.yml
       - .github/workflows/build-image.yml
   workflow_dispatch:
@@ -80,6 +81,7 @@ jobs:
               - *shared
               - pi-temp-led/Dockerfile
               - pi-temp-led/app/**
+              - pi-temp-led/tests/**
 
   status-web:
     needs: changes
