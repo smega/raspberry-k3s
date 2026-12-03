@@ -13,6 +13,10 @@ RUN apt-get update \
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
-COPY app/led_temp.py ./
+COPY app/led_temp.py app/node_state.py ./
+# The state LED's policy and looks, tested here so CI ( build-image.yml )
+# fails on them; RPi.GPIO is stubbed, nothing touches hardware.
+COPY tests/ ./tests/
+RUN APP_DIR=/app python3 -m unittest discover -s tests && rm -rf tests
 
 CMD ["python3", "/app/led_temp.py"]

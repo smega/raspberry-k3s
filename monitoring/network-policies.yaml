@@ -12,7 +12,7 @@
 #                    NodePort, whose source address depends on the node,
 #                    and it has its own login
 #   Alertmanager     bristol-phats only, the desk console
-#     9093           ( alertmanager-desk.yaml )
+#     9093           ( alertmanager-desk.yaml ); pi-temp-led's state LED
 #
 # The API server runs on kube-master: to a pod on another node its
 # requests come from the node address or, over flannel, from 10.42.0.0.
@@ -183,5 +183,28 @@ spec:
     - from:
         - ipBlock:
             cidr: 100.112.215.94/32
+      ports:
+        - { protocol: TCP, port: 9093 }
+---
+# pi-temp-led's second LED shows the alerts about its own node
+# ( pi-temp-led/app/node_state.py ).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alertmanager-from-pi-temp-led
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: alertmanager
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cpu-led
+          podSelector:
+            matchLabels:
+              app: pi-temp-led
       ports:
         - { protocol: TCP, port: 9093 }

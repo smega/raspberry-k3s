@@ -51,18 +51,50 @@ blue -> red between `LED_TEMP_MIN_C` (default 35, full blue at/below) and
 No green component either way: it's a straight two-color gradient, not a
 traffic-light scheme.
 
+## The second LED: what the cluster thinks of this node
+
+A second RGB LED per node, on BCM 18/23/24 (`STATE_LED_RED_PIN` /
+`STATE_LED_GREEN_PIN` / `STATE_LED_BLUE_PIN`; `STATE_LED=0` turns it off).
+On the header that's pins 12, 14 (GND), 16 and 18: the same red, ground,
+green, blue order as the first LED's pins 32-38, ten pins further up, so
+both LEDs plug in the same way round.
+
+| Colour | Means |
+|---|---|
+| red, blinking | the node is NotReady, or a critical alert is about it |
+| amber | a warning alert is about it |
+| purple, pulsing | a game day or a canary is running on it |
+| blue | cordoned: kured, node-remediator or by hand |
+| dim green | fine |
+| dim white | the pod can't reach the API: it doesn't know |
+
+First match wins, top to bottom. An alert is "about" a node when its `node`
+label names it or its `instance` is the node's own address (node-exporter,
+kubelet); silenced and inhibited alerts don't count, and info-level ones
+don't light anything. A game day is the node annotation `smega.eu/game-day`,
+which the game-day scripts set while they run; it comes before blue because
+a drain test cordons the node. The policy is `decide()` in
+`app/node_state.py`, tested in `tests/` (the Dockerfile runs them, so a
+failing test fails the image build).
+
+Every 15 s it reads its own Node, the Flagger canaries in progress and their
+pods on this node (read-only RBAC, `deployments/02-rbac.yaml`), and the
+active alerts from Alertmanager (`monitoring/network-policies.yaml` lets it
+in).
+
+Between 23:00 and 07:00 UK time both LEDs run at 15% (`LED_NIGHT_FROM`,
+`LED_NIGHT_TO`, `LED_NIGHT_LEVEL`). The wiring self-test steps both LEDs
+through red, green, blue together.
+
 ## Deploying
 
-```sh
-kubectl apply -f deployments/00-namespace.yaml
-kubectl apply -f deployments/01-daemonset.yaml
-```
+Flux applies `deployments/` ( `kubectl apply -k deployments/` by hand ).
 
 Needs `/dev/gpiomem` and real hardware on every node, so the container runs
 `privileged: true` -- it's the simplest reliable way to get GPIO access
-from inside a pod, and this workload is cluster-internal only (no K8s API
-access, no network exposure). `automountServiceAccountToken: false` since
-it never talks to the Kubernetes API.
+from inside a pod, and this workload is cluster-internal only (no network
+exposure). Its service account can only read nodes, pods, deployments and
+canaries, for the state LED.
 
 Logs per node (handy for checking a specific Pi without plugging in a
 monitor):
