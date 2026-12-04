@@ -1,6 +1,16 @@
 # Sigstore policy-controller: an admission webhook that checks image
 # signatures against the ClusterImagePolicies in image-policies/. Only for
 # namespaces labelled policy.sigstore.dev/include=true (the public apps).
+# The API server's wait for policy.sigstore.dev ( tag -> digest, then the
+# signature check ), 10 s by default. A check makes several registry calls
+# in a row through Cloudflare; its p99 was already 2.4-9 s, and on
+# 2026-12-02 an hour of slow TLS to Cloudflare from home pushed it past
+# 10 s: 63 objects admitted unchecked ( failurePolicy Ignore ). 30 s is the
+# API server's maximum.
+cosign:
+  webhookTimeoutSeconds:
+    mutating: 30
+    validating: 30
 webhook:
   # Two, on different nodes: the chart's PDB (minAvailable 1) would block
   # every drain (kured, k3s upgrades) with a single replica.

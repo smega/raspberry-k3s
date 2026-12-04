@@ -3,13 +3,17 @@
 **Severity:** warning (phone, normal priority)
 
 The API server sent an object to policy-controller's webhook
-( `policy.sigstore.dev` ) and got no answer within 10 seconds. The webhook
+( `policy.sigstore.dev` ) and got no answer within 30 seconds ( 10 until
+2026-12-04, `cosign.webhookTimeoutSeconds` in `policy-controller/values.yaml` ). The webhook
 is `failurePolicy: Ignore`, so the object was admitted **without the
 signature and attestation check** ( `monitoring/policy-webhook-rules.yaml` ).
 
 Usually it is slowness, not an attack: on 2026-11-29 it happened 591
 times in 24 hours, mostly at night, while the webhook pods were
-CPU-throttled at a 300m limit ( raised to 1 CPU ). The webhook logged a
+CPU-throttled at a 300m limit ( raised to 1 CPU ). On 2026-12-02 63 objects
+in an hour: TLS to Cloudflare from home was slow ( the `registry` probe's
+`tls` and `processing` phases, `probe_http_duration_seconds` ), and each
+check makes several registry calls in a row. The webhook logged a
 refusal for some of them afterwards ( "wanted 2 policies, only validated
 1", the check cut short ), which the API server never saw.
 
