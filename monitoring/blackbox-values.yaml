@@ -50,6 +50,25 @@ config:
         valid_status_codes: [200, 401]
         preferred_ip_protocol: ip4
         no_follow_redirects: true
+    # The same /v2/, straight to the origin past Cloudflare: the target
+    # ( the origin's address ) is in the private repo, this sends the
+    # registry's name. Only for timing, next to registry_v2: is a slow
+    # evening Cloudflare's path or zot itself ( 2026-12-02 and 12-05 )?
+    # The origin's certificate is from Cloudflare's Origin CA, which only
+    # Cloudflare trusts, so no verification; nothing is sent but a GET.
+    registry_v2_origin:
+      prober: http
+      timeout: 10s
+      http:
+        method: GET
+        valid_status_codes: [200, 401]
+        preferred_ip_protocol: ip4
+        no_follow_redirects: true
+        headers:
+          Host: registry.smdoes.eu
+        tls_config:
+          server_name: registry.smdoes.eu
+          insecure_skip_verify: true
     # DNS as every pod sees it ( monitoring/dns-probe.yaml ): a cluster
     # name, and an outside name that CoreDNS forwards upstream.
     dns_cluster:
