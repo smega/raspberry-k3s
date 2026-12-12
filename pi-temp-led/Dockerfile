@@ -2,7 +2,7 @@
 # not build from source here (CI, 2026-11-15). Trixie rather than
 # bookworm: bookworm's unfixed CVEs (zlib, util-linux) were all of this
 # image's Trivy findings.
-FROM python:3.12-slim-trixie
+FROM python:3.13-slim-trixie
 
 WORKDIR /app
 COPY app/requirements.txt ./
