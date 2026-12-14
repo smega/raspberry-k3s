@@ -240,11 +240,19 @@ alertmanager:
           group_by: [alertname]
           group_wait: 1m
           repeat_interval: 24h
+        # Fewer, wider groups: on 2026-12-13 a 7 h control plane outage put
+        # ~60 groups ( one per alertname + service ) on ntfy.sh, its rate
+        # limit refused them and Alertmanager kept retrying, so nothing got
+        # through for 22 h. A group shows at most 3 alerts ( max_alerts ),
+        # the rest are in Alertmanager.
         - matchers: [severity = "critical"]
           receiver: ntfy-critical
+          group_by: [alertname, namespace]
           repeat_interval: 4h
         - matchers: [severity = "warning"]
           receiver: ntfy-warning
+          group_by: [alertname]
+          group_interval: 15m
           repeat_interval: 24h
     inhibit_rules:
       - source_matchers: [severity = critical]
