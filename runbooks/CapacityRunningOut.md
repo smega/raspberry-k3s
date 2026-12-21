@@ -23,6 +23,11 @@ The kubelet deletes unused images from 85% disk use. A disk heading for
 all in use. Memory: `kubectl top pods -A --sort-by=memory` and the node's
 `node_memory_MemAvailable_bytes` over the week.
 
+Memory only forecasts when both the last 7 days and the last 3 days fall,
+and the later date counts. A step ( a drain moving pods over, a reboot and
+the k3s server growing back ) falls over the week but not over 3 days, so
+it no longer fires on its own; it leaves the 7-day window a week later.
+
 ## Fix
 
 Prune what grows ( `k3s crictl rmi --prune`, journald's size, a volume's

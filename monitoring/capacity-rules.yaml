@@ -11,6 +11,7 @@
 #     is reached, then stays flat: no forecast for it before 30 days of
 #     data, or it would alarm for nothing.
 #   - memory has no trend on any node; kube-master lives at ~18% free.
+#     Memory needs a falling 3-day line too ( see the rule ).
 #
 # Per node ( nodename from node_uname_info, as "node" like the rest of the
 # status page's queries ).
@@ -40,12 +41,34 @@ spec:
                 )
               ) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info),
               "node", "$1", "nodename", "(.*)")
+        # Two forecasts, last 7 days and last 3 days, and the later of the two
+        # counts; no forecast unless memory falls in both. A one-off step
+        # ( pods moved over by another node's drain, or a node's own reboot
+        # followed by the k3s server growing back ) is a falling 7-day line
+        # but a flat 3-day one. A real leak falls in both. 2026-12-21: the
+        # 7-day line alone said 10 and 14 days for kube-slave2 ( Flux and
+        # others moved over by the 12-17 kured drains ) and kube-master
+        # ( k3s-server growing back after the 12-13 reboot ).
         - record: node:memory_days_until_10pct
           expr: >-
             label_replace(
-              (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
-                / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[7d:1h]) * 86400 < 0)
-              * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info),
+              (
+                (
+                  (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
+                    / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[7d:1h]) * 86400 < 0)
+                ) >= (
+                  (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
+                    / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[3d:1h]) * 86400 < 0)
+                )
+                or
+                (
+                  (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
+                    / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[3d:1h]) * 86400 < 0)
+                ) > (
+                  (node_memory_MemAvailable_bytes - 0.1 * node_memory_MemTotal_bytes)
+                    / -(deriv(avg_over_time(node_memory_MemAvailable_bytes[1d])[7d:1h]) * 86400 < 0)
+                )
+              ) * on (instance) group_left (nodename) max by (instance, nodename) (node_uname_info),
               "node", "$1", "nodename", "(.*)")
         - alert: CapacityRunningOut
           expr: >-
