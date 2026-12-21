@@ -1,0 +1,39 @@
+# Run with tools/rule-tests/run.sh.
+rule_files: [capacity.rules.yaml]
+evaluation_interval: 1h
+tests:
+  # 4 GB nodes. kube-slave1 leaks: available memory falls 5 MB an hour
+  # ( 120 MB a day ) for 8 days, in both the 7-day and the 3-day window:
+  # a forecast, and CapacityRunningOut after its 6 hours. kube-slave2 takes
+  # one step ( 3 GB -> 2 GB free, pods moved over by a drain ) half-way and
+  # stays flat: the 7-day line falls, the 3-day one doesn't, no forecast
+  # ( 2026-12-21, the false alarm this rule was changed for ).
+  - interval: 1h
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="10.0.0.1:9100"}'
+        values: '2e9-5e6x200'
+      - series: 'node_memory_MemTotal_bytes{instance="10.0.0.1:9100"}'
+        values: '4e9x200'
+      - series: 'node_uname_info{instance="10.0.0.1:9100",nodename="kube-slave1"}'
+        values: '1x200'
+      - series: 'node_memory_MemAvailable_bytes{instance="10.0.0.2:9100"}'
+        values: '3e9x95 2e9x104'
+      - series: 'node_memory_MemTotal_bytes{instance="10.0.0.2:9100"}'
+        values: '4e9x200'
+      - series: 'node_uname_info{instance="10.0.0.2:9100",nodename="kube-slave2"}'
+        values: '1x200'
+    promql_expr_test:
+      - expr: round(node:memory_days_until_10pct)
+        eval_time: 192h
+        exp_samples:
+          - labels: '{instance="10.0.0.1:9100",node="kube-slave1",nodename="kube-slave1"}'
+            value: 5
+    alert_rule_test:
+      - eval_time: 199h
+        alertname: CapacityRunningOut
+        exp_alerts:
+          - exp_labels: {severity: warning, node: kube-slave1}
+            exp_annotations:
+              summary: "kube-slave1: about 5 days left at last week's rate"
+              description: "At the rate of the last week, this node's disk reaches 90% or its free memory drops under 10% within three weeks. Not urgent today; find what grows before it is."
+              runbook_url: https://github.com/smega/raspberry-k3s/blob/main/runbooks/CapacityRunningOut.md
