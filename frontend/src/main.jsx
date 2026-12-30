@@ -475,7 +475,7 @@ function ClusterPhoto() {
       <a href="/photos/cluster.webp" target="_blank" rel="noreferrer">
         <img
           src="/photos/cluster-small.webp"
-          alt="The four-Pi cluster on a shelf, each RGB LED glowing purple"
+          alt="The four-Pi cluster on a shelf in the dark. Each Pi has two RGB LEDs: one for CPU load, magenta on the two busier Pis and blue on the quieter ones, and one for node state, green on all four"
           width="180"
           height="226"
           loading="lazy"
