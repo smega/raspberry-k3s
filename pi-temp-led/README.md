@@ -1,9 +1,12 @@
 # pi-temp-led
 
-An RGB LED per Raspberry Pi node that shows its own CPU load: blue when
-idle, red when busy (or CPU temperature, with `LED_SOURCE=temp`). Runs as a Kubernetes DaemonSet, so plugging a new
-Pi into the cluster is the only setup step -- one pod per node, each
-watching and lighting up only its own hardware.
+Two RGB LEDs per Raspberry Pi node. The first shows its own CPU load: blue
+when idle, red when busy (or CPU temperature, with `LED_SOURCE=temp`). The
+second shows what the cluster thinks of the node: fine, a warning or
+critical alert, a game day or canary, cordoned (see "The second LED"
+below). Runs as a Kubernetes DaemonSet, so plugging a new Pi into the
+cluster is the only setup step -- one pod per node, each watching and
+lighting up only its own hardware.
 
 Rebuilt from a ~2018-2019 experiment on the same 4-Pi cluster (the original
 scripts drove the LED off CPU load too; this version adds a calmer
@@ -11,7 +14,7 @@ blue-to-red gradient and an optional temperature mode).
 
 ## Hardware
 
-Common-cathode (or common-anode, see below) RGB LED, one per node, wired to:
+The first LED: common-cathode (or common-anode, see below) RGB LED, wired to:
 
 | Color | BCM pin |
 |---|---|
