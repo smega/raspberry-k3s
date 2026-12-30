@@ -82,6 +82,14 @@ pods on this node (read-only RBAC, `deployments/02-rbac.yaml`), and the
 active alerts from Alertmanager (`monitoring/network-policies.yaml` lets it
 in).
 
+Both LEDs are also exported for Prometheus on `:9105/metrics`
+(`METRICS_PORT`, 0 turns it off; scraped by `deployments/03-podmonitor.yaml`,
+with a `node` label): `pi_led_state{state="..."}`, 1 for the state the LED
+shows and 0 for the others, and `pi_led_cpu_blend`, the first LED's blue
+(0) to red (1) blend. The status page draws its two dots per Pi from these.
+Only the state name leaves the pod, never the reason, which can name an
+alert or a canary.
+
 Between 23:00 and 07:00 UK time both LEDs run at 15% (`LED_NIGHT_FROM`,
 `LED_NIGHT_TO`, `LED_NIGHT_LEVEL`). The wiring self-test steps both LEDs
 through red, green, blue together.

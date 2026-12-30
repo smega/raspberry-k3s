@@ -57,6 +57,11 @@ type nodeStats struct {
 	DiskUsedBytes  *float64 `json:"diskUsedBytes"`
 	DiskTotalBytes *float64 `json:"diskTotalBytes"`
 	PodsRunning    *float64 `json:"podsRunning"`
+	// LEDState is what the Pi's second RGB LED shows ( pi-temp-led
+	// node_state.py ): critical, warning, experiment, maintenance, ok or
+	// unknown. Empty when the LED pod isn't scraped. Never the reason:
+	// that can name an alert.
+	LEDState string `json:"ledState,omitempty"`
 	// The SD card, from the sd-card-health probe ( monitoring/ ): when it
 	// was made ( "11/2017" ), how many times its size has been written to
 	// it, and one 4 KB write with fsync. The serial stays out. The
@@ -322,6 +327,12 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 	sdWearDays := byNode(`sd_card:days_until_wear_limit`)
 	diskDays := byNode(`min by (node) (node:disk_days_until_90pct{mountpoint="/"})`)
 	memDays := byNode(`min by (node) (node:memory_days_until_10pct)`)
+	ledState := map[string]string{}
+	if res, err := p.query(ctx, `max by (node, state) (pi_led_state) == 1`); err == nil {
+		for _, s := range res {
+			ledState[s.Metric["node"]] = s.Metric["state"]
+		}
+	}
 	sdMade := map[string]string{}
 	if res, err := p.query(ctx, `max by (node, manufactured) (sd_card_info)`); err == nil {
 		for _, s := range res {
@@ -413,6 +424,7 @@ func (p *promClient) collect(ctx context.Context) (*nodesResponse, error) {
 		if v, ok := podsByNode[name]; ok {
 			n.PodsRunning = &v
 		}
+		n.LEDState = ledState[name]
 		if m := sdMade[name]; m != "" && m != "unknown" {
 			n.SDCardMade = m
 		}

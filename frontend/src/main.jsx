@@ -1,10 +1,11 @@
 import { h, render } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 
-// Status palette (fixed, never themed) - good/critical only, this page has
-// no intermediate "degraded" state.
+// Status palette (fixed, never themed) - good/critical for the checks; the
+// node-state LED adds amber for its warning state.
 const GOOD = '#0ca30c'
 const CRITICAL = '#d03b3b'
+const WARNING = '#c98500'
 
 const SURFACE = '#fcfcfb'
 const PAGE = '#f9f9f7'
@@ -227,10 +228,41 @@ function Meter({ label, percent, detail }) {
   )
 }
 
+// The Pi's second RGB LED: what the cluster thinks of it ( pi-temp-led,
+// node_state.py ). Same order and colours as the LED, softened for a light
+// page; the motion classes are in index.html.
+const STATE_LED = {
+  critical: { color: CRITICAL, label: 'Critical', motion: 'led-blink', title: 'Not ready, or a critical alert about this Pi' },
+  warning: { color: WARNING, label: 'Warning', title: 'A warning alert about this Pi' },
+  experiment: { color: '#8b45d6', label: 'Experiment', motion: 'led-pulse', title: 'A game day or a canary release is running on this Pi' },
+  maintenance: { color: `rgb(${LED_COLD.join(', ')})`, label: 'Cordoned', title: 'Taken out of scheduling: a reboot (kured), the node-remediator or by hand' },
+  ok: { color: GOOD, label: 'Fine', title: 'Ready, no alerts, nothing running on it' },
+  unknown: { color: INK_MUTED, label: 'Unknown', title: "The LED can't reach the cluster, so it doesn't know" },
+}
+
 function nodeState(n) {
-  if (!n.reachable) return { color: CRITICAL, label: 'Unreachable' }
-  if (!n.ready) return { color: CRITICAL, label: 'Not ready' }
+  if (!n.reachable) return { color: CRITICAL, label: 'Unreachable', motion: 'led-blink', title: 'Prometheus gets no answer from this Pi' }
+  if (n.ledState && STATE_LED[n.ledState]) return STATE_LED[n.ledState]
+  if (!n.ready) return { color: CRITICAL, label: 'Not ready', motion: 'led-blink' }
   return { color: GOOD, label: 'Ready' }
+}
+
+function LedDot({ color, size, motion, title }) {
+  return (
+    <span
+      class={motion}
+      title={title}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: '50%',
+        flexShrink: 0,
+        display: 'inline-block',
+        background: color,
+        boxShadow: color !== INK_MUTED ? `0 0 6px ${color}` : 'none',
+      }}
+    />
+  )
 }
 
 // "11/2017" ( sysfs ) -> "Nov 2017"
@@ -255,22 +287,18 @@ function NodeCard({ n }) {
     <Card>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', marginBottom: '10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '15px', color: INK_PRIMARY }}>
-          <span
-            title="The color this Pi's RGB LED is showing (CPU load)"
-            style={{
-              width: '12px',
-              height: '12px',
-              borderRadius: '50%',
-              flexShrink: 0,
-              display: 'inline-block',
-              background: n.cpuPercent != null ? ledColor(n.cpuPercent) : INK_MUTED,
-              boxShadow: n.cpuPercent != null ? `0 0 6px ${ledColor(n.cpuPercent)}` : 'none',
-            }}
+          <LedDot
+            size={12}
+            color={n.cpuPercent != null ? ledColor(n.cpuPercent) : INK_MUTED}
+            title="LED 1, CPU load: blue when idle, red when busy"
           />
           {n.name}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: INK_SECONDARY, whiteSpace: 'nowrap' }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: state.color, display: 'inline-block' }} />
+        <div
+          title={state.title}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: INK_SECONDARY, whiteSpace: 'nowrap' }}
+        >
+          <LedDot size={10} color={state.color} motion={state.motion} title={`LED 2, node state: ${state.title || state.label}`} />
           {state.label}
         </div>
       </div>
@@ -357,7 +385,7 @@ const HARDWARE = [
   ['Memory', '4 GB per Pi'],
   ['Storage', '32 GB microSD per Pi, no network storage'],
   ['Network', 'Gigabit Ethernet, Wi-Fi off'],
-  ['Extras', 'An RGB LED on each Pi, driven over GPIO'],
+  ['Extras', 'Two RGB LEDs on each Pi, driven over GPIO: CPU load and node state'],
 ]
 
 function formatSince(unixSeconds) {
@@ -455,7 +483,7 @@ function ClusterPhoto() {
         />
       </a>
       <figcaption style={{ fontSize: '12px', color: INK_MUTED, marginTop: '6px' }}>
-        The actual cluster. Each LED follows its Pi's CPU load.
+        The actual cluster. One LED per Pi follows its CPU load, the other its state in the cluster.
       </figcaption>
     </figure>
   )
@@ -488,8 +516,11 @@ function NodesSection({ apiBase }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px', alignItems: 'flex-start', marginBottom: '20px' }}>
         <p style={{ flex: '1 1 320px', margin: 0, color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '560px' }}>
           The four Raspberry Pis that run this page and its checks, as a k3s Kubernetes cluster on a shelf at
-          home. Live readings from the cluster's own Prometheus, refreshed every 15 seconds. The dot next to each
-          Pi's name is the color its RGB LED shows: blue when idle, turning red with CPU load.
+          home. Live readings from the cluster's own Prometheus, refreshed every 15 seconds. Each Pi has two RGB
+          LEDs, and the two dots on its card show the same colours. The one by the name follows CPU load: blue when
+          idle, turning red as it gets busy. The one on the right is what the cluster thinks of the Pi: green when
+          fine, amber on a warning alert, blinking red when critical, pulsing purple during a game day or a canary
+          release, blue when cordoned for a reboot or a repair.
         </p>
         <ClusterPhoto />
       </div>
@@ -615,7 +646,7 @@ function ArchitectureDiagram() {
         <DiagramArrow x1={boxCx(3) - 30} y1={ROW[2] + BOX_H} x2={boxCx(3) - 30} y2={ROW[3]} label="metrics" lx={boxCx(3) - 36} ly={ROW[3] - 18} anchor="end" />
         <DiagramArrow x1={boxCx(3) + 30} y1={ROW[3]} x2={boxCx(3) + 30} y2={ROW[2] + BOX_H} label="PromQL" lx={boxCx(3) + 36} ly={ROW[3] - 18} anchor="start" />
 
-        <DiagramBox col={1} y={ROW[4]} title="pi-temp-led" sub="LED shows CPU load" />
+        <DiagramBox col={1} y={ROW[4]} title="pi-temp-led" sub="2 LEDs: load + state" />
         <DiagramBox col={2} y={ROW[4]} title="Alertmanager" sub="× 2, on different Pis" />
         <DiagramBox col={3} y={ROW[4]} title="node-exporter" sub="+ kube-state-metrics" />
         <DiagramArrow x1={boxCx(3)} y1={ROW[4]} x2={boxCx(3)} y2={ROW[3] + BOX_H} label="scrape" lx={boxCx(3) + 8} ly={ROW[4] - 18} anchor="start" />

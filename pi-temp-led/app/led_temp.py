@@ -13,9 +13,11 @@ cluster thinks of this node: see node_state.py and STATE_LOOKS below.
 """
 
 import datetime
+import http.server
 import math
 import os
 import signal
+import threading
 import time
 import zoneinfo
 
@@ -42,6 +44,11 @@ STATE_LOOKS = {
     "ok": ((0, 8, 0), "steady"),            # dim green
     "unknown": ((4, 4, 4), "steady"),       # dim white: no answer from the cluster
 }
+
+# What both LEDs show, for Prometheus ( the status page draws the same two
+# dots ): METRICS_PORT, 0 turns it off. Only the state name and the blend,
+# never the reason ( it can name an alert or a canary ).
+METRICS_PORT = int(os.environ.get("METRICS_PORT", "9105"))
 
 # Both LEDs at NIGHT_LEVEL of their brightness between these UK hours.
 NIGHT_FROM = int(os.environ.get("LED_NIGHT_FROM", "23"))
@@ -182,6 +189,41 @@ class RGBLed:
             pwm.stop()
 
 
+def metrics_text(state, cpu_frac):
+    """Prometheus text: the state LED one-hot over every state ( so a
+    change shows as 0/1, not as a series that vanishes ), and the CPU LED's
+    blue -> red blend, 0..1."""
+    lines = ["# HELP pi_led_state What the node-state LED shows, one series per state, 1 for the current one.",
+             "# TYPE pi_led_state gauge"]
+    lines += [f'pi_led_state{{state="{s}"}} {1 if s == state else 0}' for s in STATE_LOOKS]
+    lines += ["# HELP pi_led_cpu_blend The CPU LED's blend, 0 = full blue ( idle ), 1 = full red.",
+              "# TYPE pi_led_cpu_blend gauge",
+              f"pi_led_cpu_blend {cpu_frac:.3f}"]
+    return "\n".join(lines) + "\n"
+
+
+def serve_metrics(port, snapshot):
+    """/metrics in a daemon thread; snapshot() returns ( state, cpu_frac )."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/metrics":
+                self.send_error(404)
+                return
+            body = metrics_text(*snapshot()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # one scrape a minute is not news
+            pass
+
+    server = http.server.ThreadingHTTPServer(("", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 def main():
     GPIO.setmode(GPIO.BCM)
     GPIO.setwarnings(False)
@@ -231,6 +273,10 @@ def main():
 
     meter = LoadMeter() if SOURCE != "temp" else None
     cpu_duties = (0, 0, 100)
+    current = {"frac": 0.0}
+    if METRICS_PORT:
+        serve_metrics(METRICS_PORT, lambda: (watcher.current()[0] if watcher else "unknown", current["frac"]))
+        log(f"metrics on :{METRICS_PORT}/metrics")
     next_reading = time.monotonic() + POLL_SECONDS
     while True:
         time.sleep(TICK_SECONDS)
@@ -247,6 +293,7 @@ def main():
                 frac = temp_to_frac(temp_c)
                 reading = f"cpu={temp_c:.1f}C"
             cpu_duties = frac_to_duty_cycles(frac)
+            current["frac"] = frac
             red, green, blue = cpu_duties
             log(f"{reading} red={red:.0f} green={green:.0f} blue={blue:.0f}")
         cpu_led.set(*cpu_duties, level=level)
