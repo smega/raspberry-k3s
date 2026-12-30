@@ -236,9 +236,18 @@ const STATE_LED = {
   warning: { color: WARNING, label: 'Warning', title: 'A warning alert about this Pi' },
   experiment: { color: '#8b45d6', label: 'Experiment', motion: 'led-pulse', title: 'A game day or a canary release is running on this Pi' },
   maintenance: { color: `rgb(${LED_COLD.join(', ')})`, label: 'Cordoned', title: 'Taken out of scheduling: a reboot (kured), the node-remediator or by hand' },
-  ok: { color: GOOD, label: 'Fine', title: 'Ready, no alerts, nothing running on it' },
+  ok: { color: GOOD, label: 'Fine', title: 'Ready, no alerts about it, no game day, canary or cordon' },
   unknown: { color: INK_MUTED, label: 'Unknown', title: "The LED can't reach the cluster, so it doesn't know" },
 }
+
+// The state LED's colours explained, in decide()'s order ( first match wins ).
+const LED_STATE_LEGEND = [
+  ['critical', '( blinking red ): broken now. The Pi has dropped out of the cluster, or a critical alert is about it, such as its root filesystem going read-only.'],
+  ['warning', '( amber ): needs a look soon, but still works. A warning alert is about it: its SD card is slowing down, its disk or memory will run out within days at the current rate, its clock has drifted.'],
+  ['experiment', '( pulsing purple ): a game day or a canary release is running on it.'],
+  ['maintenance', '( blue ): cordoned, so no new pods go there: a reboot for updates, an automatic repair, or by hand.'],
+  ['ok', '( green ): ready, no alerts about it, no game day, canary or cordon.'],
+]
 
 function nodeState(n) {
   if (!n.reachable) return { color: CRITICAL, label: 'Unreachable', motion: 'led-blink', title: 'Prometheus gets no answer from this Pi' }
@@ -514,14 +523,30 @@ function NodesSection({ apiBase }) {
   return (
     <section>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px 32px', alignItems: 'flex-start', marginBottom: '20px' }}>
-        <p style={{ flex: '1 1 320px', margin: 0, color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '560px' }}>
-          The four Raspberry Pis that run this page and its checks, as a k3s Kubernetes cluster on a shelf at
-          home. Live readings from the cluster's own Prometheus, refreshed every 15 seconds. Each Pi has two RGB
-          LEDs, and the two dots on its card show the same colours. The one by the name follows CPU load: blue when
-          idle, turning red as it gets busy. The one on the right is what the cluster thinks of the Pi: green when
-          fine, amber on a warning alert, blinking red when critical, pulsing purple during a game day or a canary
-          release, blue when cordoned for a reboot or a repair.
-        </p>
+        <div style={{ flex: '1 1 320px', color: INK_SECONDARY, lineHeight: 1.6, maxWidth: '560px' }}>
+          <p style={{ margin: 0 }}>
+            The four Raspberry Pis that run this page and its checks, as a k3s Kubernetes cluster on a shelf at
+            home. Live readings from the cluster's own Prometheus, refreshed every 15 seconds.
+          </p>
+          <p style={{ margin: '12px 0 0' }}>
+            Each Pi has two RGB LEDs, and the two dots on its card show the same colours. The one by the name
+            follows CPU load: blue when idle, turning red as it gets busy. The one on the right is what the cluster
+            thinks of the Pi, from its node status and the alerts about it. When more than one applies, the first
+            in this list wins:
+          </p>
+          <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: '6px' }}>
+            {LED_STATE_LEGEND.map(([key, text]) => (
+              <li key={key} style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
+                <span style={{ position: 'relative', top: '1px' }}>
+                  <LedDot size={10} color={STATE_LED[key].color} motion={STATE_LED[key].motion} />
+                </span>
+                <span>
+                  <strong style={{ color: INK_PRIMARY, fontWeight: 600 }}>{STATE_LED[key].label}</strong> {text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <ClusterPhoto />
       </div>
 
