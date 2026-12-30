@@ -1,5 +1,25 @@
 [
   {
+    "date": "2026-12-21",
+    "title": "A false alarm said two Pis would run out of memory within two weeks",
+    "impact": "none",
+    "duration": "a few days of a wrong forecast after 2026-12-17; on 2026-12-01 the same kind of alarm made the monthly game day skip itself",
+    "what": "The capacity alert projects a week of free memory forward and fires when it would reach 10% within 14 days. After the nightly reboots for updates on 2026-12-17, several system services moved onto one worker in one go, about 750 MB; on the control-plane Pi, the Kubernetes server grew back to its usual size after its own reboot. Both were one-off steps, but a straight line through a week that contains a step points down: the forecast said 10 and 14 days, and both Pis' state LEDs went amber. On 2026-12-01 a similar step ( the reload after an SD card swap ) had already made the scheduled game day skip itself, because it doesn't run while a warning is firing.",
+    "fix": "The forecast now fires only when both the 7-day and the 3-day trend point down, and uses the later of the two dates: a leak keeps falling, a step levels off. A new rule test feeds it both shapes, and the old rule fails it. After the change the alert cleared, and the control plane's forecast moved to 37 days.",
+    "lesson": "A trend line can't tell a leak from a move. The control plane's spare memory is still tight ( about 700 MB ), and that part is real.",
+    "link": "https://github.com/smega/raspberry-k3s/commit/ac54220"
+  },
+  {
+    "date": "2026-12-03",
+    "title": "The image signature check still lets a few pods through unchecked every day",
+    "impact": "none",
+    "duration": "ongoing: about 2 a day, with bursts of 20-100 on a few days in December",
+    "what": "Every pod of my own images must carry a valid signature, checked by an admission webhook before it starts. When the webhook doesn't answer in time, Kubernetes lets the pod in without the check ( fail-open ) instead of blocking it. On 2026-11-29 that happened 591 times in a day, because the webhook was starved of CPU. Raising its limit brought it down to about 2 a day, but those remain: most come at 04:00 UK, when the home router reboots every night. The bigger bursts ( 69 on 2026-12-03, 96 on 2026-12-09, 23 on 2026-12-23 ) each came with a night-time restart of the Kubernetes API server itself: while it starts up, it admits pods before the webhook can be reached again.",
+    "fix": "Done: a higher CPU limit ( 591 a day down to about 2 ) and an alert, PolicyWebhookFailingOpen, so none of them goes unseen. Not done yet: switching the webhook to fail-closed, which would block those pods instead. That waits until the router reboot and the API server's own restarts no longer cut the webhook off, or pods would fail to start every night.",
+    "lesson": "A security check that fails open is a check that sometimes doesn't happen. Count those times, or you are trusting a check you can't see.",
+    "link": "https://github.com/smega/raspberry-k3s/commit/e1982ca"
+  },
+  {
     "date": "2026-11-26",
     "title": "One slow SD card failed two releases without an error",
     "impact": "none",
