@@ -40,6 +40,6 @@ namespaces enforce now.
 
 Nobody uses `latest` anywhere. The rest are mostly charts' sidecars
 ( config-reloader, Grafana's sidecars ) and two of my own that need root
-or have nothing to probe: pi-temp-led drives a GPIO LED, sd-card-health
+or have nothing to probe: pi-temp-led drives two GPIO LEDs, sd-card-health
 writes to the node's card. They stay in audit; a chart's sidecar is the
 chart's to fix.

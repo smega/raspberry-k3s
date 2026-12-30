@@ -40,9 +40,11 @@ A small, public-safe demo running on a home Raspberry Pi k3s cluster. Live at:
 - `cron/` -- a Python CronJob (`check_status.py`) that checks each configured
   service every 5 minutes, keeps a rolling 24h history per service, and
   patches the result into a ConfigMap.
-- `pi-temp-led/` -- a DaemonSet that drives an RGB LED on every Pi from its
-  own CPU load (blue when idle, red when busy), plus its own manifests and
-  README. The status page's per-node dot uses the same color scale.
+- `pi-temp-led/` -- a DaemonSet that drives two RGB LEDs on every Pi: one
+  from its own CPU load (blue when idle, red when busy), one from what the
+  cluster thinks of the node (alerts, game days and canaries, cordons),
+  plus its own manifests and README. The status page's two dots per node
+  show the same colors, from the metrics the pods export.
 - `clusters/home/` -- Flux: the cluster follows this repo (see "GitOps"
   below).
 - `monitoring/` -- kube-prometheus-stack and the blackbox exporter as Flux
