@@ -4,3 +4,4 @@ resources:
   - 00-namespace.yaml
   - 01-daemonset.yaml
   - 02-rbac.yaml
+  - 03-podmonitor.yaml

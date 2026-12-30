@@ -107,5 +107,15 @@ class Looks(unittest.TestCase):
         self.assertEqual(led_temp.night_level(at(22)), 1.0)
 
 
+class Metrics(unittest.TestCase):
+    def test_one_hot_state_and_blend(self):
+        text = led_temp.metrics_text("warning", 0.25)
+        self.assertIn('pi_led_state{state="warning"} 1', text)
+        self.assertIn('pi_led_state{state="ok"} 0', text)
+        self.assertEqual(text.count("pi_led_state{"), len(led_temp.STATE_LOOKS))
+        self.assertIn("pi_led_cpu_blend 0.250", text)
+        self.assertTrue(text.endswith("\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

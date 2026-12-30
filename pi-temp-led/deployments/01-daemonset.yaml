@@ -34,6 +34,11 @@ spec:
           # its API token can only read ( 02-rbac.yaml ).
           securityContext:
             privileged: true
+          # What both LEDs show, for Prometheus and the status page
+          # ( 03-podmonitor.yaml ). METRICS_PORT=0 turns it off.
+          ports:
+            - name: metrics
+              containerPort: 9105
           env:
             - name: NODE_NAME
               valueFrom:

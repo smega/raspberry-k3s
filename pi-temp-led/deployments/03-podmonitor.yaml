@@ -1,0 +1,19 @@
+# What both LEDs show ( pi_led_state, pi_led_cpu_blend ), so the status
+# page can draw the same two dots the Pis light. node comes from the pod.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: pi-temp-led
+  namespace: cpu-led
+  labels:
+    release: grafana
+spec:
+  selector:
+    matchLabels:
+      app: pi-temp-led
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

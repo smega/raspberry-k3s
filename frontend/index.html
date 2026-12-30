@@ -48,6 +48,19 @@
       * {
         box-sizing: border-box;
       }
+      /* The node-state LED's motion: blink when critical, a slow breath
+         during a game day or canary, as on the Pi. */
+      @keyframes led-blink {
+        50% { opacity: 0.15; }
+      }
+      @keyframes led-pulse {
+        50% { opacity: 0.35; }
+      }
+      .led-blink { animation: led-blink 1s steps(1) infinite; }
+      .led-pulse { animation: led-pulse 3s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .led-blink, .led-pulse { animation: none; }
+      }
     </style>
   </head>
   <body>
